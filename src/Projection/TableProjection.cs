@@ -220,8 +220,9 @@ public static class TableProjection {
         return table;
     }
 
+    // stat names are atoms, matching the values/rates maps
     private static List<object?> TupleList(IReadOnlyDictionary<BasicAttribute, int> values) =>
-        List(values, pair => (object?) new EtfTuple(ToSnake(pair.Key.ToString()), (long) pair.Value));
+        List(values, pair => (object?) new EtfTuple(A(ToSnake(pair.Key.ToString())), (long) pair.Value));
 
     private static EtfMap RangeDoc<T>(T min, T max) where T : INumber<T>  {
         var range = new EtfMap();
