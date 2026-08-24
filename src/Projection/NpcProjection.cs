@@ -27,6 +27,14 @@ public static class NpcProjection {
         stat.Add(A("stats"), StatMap(npc.Stat.Stats, attr => ToSnake(attr.ToString())));
         doc.Add(A("stat"), stat);
 
+        // boss skill entries (FieldAddNpc boss block)
+        doc.Add(A("skill"), List(npc.Skill.Entries, entry => {
+            var skill = new EtfMap();
+            skill.Add(A("id"), (long) entry.Id);
+            skill.Add(A("level"), (long) entry.Level);
+            return (object?) skill;
+        }));
+
         var dead = new EtfMap();
         // truncated to integer seconds; ms2ex writes it directly into a packet
         dead.Add(A("time"), (long) npc.Dead.Time);
