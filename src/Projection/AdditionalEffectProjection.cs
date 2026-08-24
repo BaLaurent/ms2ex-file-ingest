@@ -1,0 +1,47 @@
+using static Maple2.File.Ingest.Projection.Doc;
+using Maple2.File.Ingest.Etf;
+using Maple2.Model.Enum;
+using Maple2.Model.Metadata;
+
+namespace Maple2.File.Ingest.Projection;
+
+/// <summary>
+/// Projects AdditionalEffectMetadata into `additional-effect:<id>_<level>`
+/// documents consumed by Ms2ex.Types.Buff.
+/// </summary>
+public static class AdditionalEffectProjection {
+    public static (string Id, EtfMap Doc) Project(AdditionalEffectMetadata effect) {
+        var doc = new EtfMap();
+        doc.Add(A("id"), (long) effect.Id);
+        doc.Add(A("level"), (long) effect.Level);
+
+        var property = new EtfMap();
+        property.Add(A("max_count"), (long) effect.Property.MaxCount);
+        property.Add(A("duration_tick"), (long) effect.Property.DurationTick);
+        property.Add(A("interval_tick"), (long) effect.Property.IntervalTick);
+        doc.Add(A("property"), property);
+
+        // ms2ex compares reset_condition against the PersistEndTick constant
+        doc.Add(A("reset_condition"), (long) effect.Property.ResetCondition);
+        doc.Add(A("persist_end_tick"), (long) BuffResetCondition.PersistEndTick);
+
+        if (effect.Shield != null) {
+            var shield = new EtfMap();
+            shield.Add(A("hp_value"), (long) effect.Shield.HpValue);
+            shield.Add(A("hp_by_target_max_hp"), (double) effect.Shield.HpByTargetMaxHp);
+            doc.Add(A("shield"), shield);
+        } else {
+            doc.Add(A("shield"), null);
+        }
+
+        // full status values so buffs can modify player stats
+        var status = new EtfMap();
+        status.Add(A("values"), StatMap(effect.Status.Values, attr => ToSnake(attr.ToString())));
+        status.Add(A("rates"), StatMap(effect.Status.Rates, attr => ToSnake(attr.ToString())));
+        status.Add(A("special_values"), StatMap(effect.Status.SpecialValues, attr => ToSnake(attr.ToString())));
+        status.Add(A("special_rates"), StatMap(effect.Status.SpecialRates, attr => ToSnake(attr.ToString())));
+        doc.Add(A("status"), status);
+
+        return ($"{effect.Id}_{effect.Level}", doc);
+    }
+}

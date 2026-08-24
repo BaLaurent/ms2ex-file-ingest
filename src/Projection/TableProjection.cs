@@ -1,0 +1,210 @@
+using static Maple2.File.Ingest.Projection.Doc;
+using System.Numerics;
+using Maple2.File.Ingest.Etf;
+using Maple2.Model.Enum;
+using Maple2.Model.Metadata;
+
+namespace Maple2.File.Ingest.Projection;
+
+/// <summary>
+/// Projects the TableMetadata entries ms2ex reads into `table:<filename>`
+/// documents: job.xml, itemoption*.xml, nametagsymbol.xml, magicpath.xml.
+/// </summary>
+public static class TableProjection {
+    public static EtfMap? Project(TableMetadata metadata) {
+        return metadata.Table switch {
+            JobTable job => Wrap(ProjectJob(job)),
+            ItemOptionConstantTable constant => Wrap(ProjectOptionConstant(constant)),
+            ItemOptionPickTable pick => Wrap(ProjectOptionPick(pick)),
+            ItemOptionStaticTable or ItemOptionRandomTable => Wrap(ProjectOptionGeneric(metadata.Table)),
+            InsigniaTable insignia => Wrap(ProjectInsignia(insignia)),
+            MagicPathTable magicPath => Wrap(ProjectMagicPath(magicPath)),
+            _ => null, // not consumed by ms2ex
+        };
+    }
+
+    private static EtfMap Wrap(EtfMap table) {
+        var doc = new EtfMap();
+        doc.Add(A("table"), table);
+        return doc;
+    }
+
+    private static EtfMap ProjectJob(JobTable job) {
+        var entries = new EtfMap();
+        foreach ((JobCode code, JobTable.Entry entry) in job.Entries) {
+            var skills = new EtfMap();
+            foreach ((SkillRank rank, JobTable.Skill[]? rankSkills) in entry.Skills) {
+                skills.Add(A(ToSnake(rank.ToString())), List(rankSkills ?? [], skill => {
+                    var skillDoc = new EtfMap();
+                    skillDoc.Add(A("main"), (long) skill.Main);
+                    skillDoc.Add(A("sub"), List(skill.Sub, sub => (long) sub));
+                    return (object?) skillDoc;
+                }));
+            }
+
+            var jobDoc = new EtfMap();
+            jobDoc.Add(A("skills"), skills);
+            jobDoc.Add(A("base_skills"), List(entry.BaseSkills, s => (long) s));
+            entries.Add((long) code, jobDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectOptionConstant(ItemOptionConstantTable constant) {
+        var options = new EtfMap();
+        foreach ((int id, IReadOnlyDictionary<int, ItemOptionConstant> rarities) in constant.Options) {
+            var rarityDocs = new EtfMap();
+            foreach ((int rarity, ItemOptionConstant option) in rarities) {
+                var opt = new EtfMap();
+                opt.Add(A("values"), StatMapInt(option.Values, attr => ToSnake(attr.ToString())));
+                opt.Add(A("rates"), StatMap(option.Rates, attr => ToSnake(attr.ToString())));
+                opt.Add(A("special_values"), StatMapInt(option.SpecialValues, attr => ToSnake(attr.ToString())));
+                opt.Add(A("special_rates"), StatMap(option.SpecialRates, attr => ToSnake(attr.ToString())));
+                rarityDocs.Add(rarity.ToString(), opt);
+            }
+
+            options.Add(id.ToString(), rarityDocs);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("options"), options);
+        return table;
+    }
+
+    private static EtfMap ProjectOptionPick(ItemOptionPickTable pick) {
+        var options = new EtfMap();
+        foreach ((int id, IReadOnlyDictionary<int, ItemOptionPickTable.Option> rarities) in pick.Options) {
+            var rarityDocs = new EtfMap();
+            foreach ((int rarity, ItemOptionPickTable.Option option) in rarities) {
+                var opt = new EtfMap();
+                opt.Add(A("constant_value"), TupleList(option.ConstantValue));
+                opt.Add(A("constant_rate"), TupleList(option.ConstantRate));
+                opt.Add(A("static_value"), TupleList(option.StaticValue));
+                opt.Add(A("static_rate"), TupleList(option.StaticRate));
+                opt.Add(A("random_value"), TupleList(option.RandomValue));
+                opt.Add(A("random_rate"), TupleList(option.RandomRate));
+                rarityDocs.Add(rarity.ToString(), opt);
+            }
+
+            options.Add(id.ToString(), rarityDocs);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("options"), options);
+        return table;
+    }
+
+    private static EtfMap ProjectOptionGeneric(Table tableData) {
+        var options = new EtfMap();
+        IReadOnlyDictionary<int, IReadOnlyDictionary<int, ItemOption>> source =
+            tableData is ItemOptionRandomTable random ? random.Options : ((ItemOptionStaticTable) tableData).Options;
+
+        foreach ((int id, IReadOnlyDictionary<int, ItemOption> rarities) in source) {
+            var rarityDocs = new EtfMap();
+            foreach ((int rarity, ItemOption option) in rarities) {
+                var opt = new EtfMap();
+
+                var numPick = new EtfMap();
+                numPick.Add(A("min"), (long) option.NumPick.Min);
+                numPick.Add(A("max"), (long) option.NumPick.Max);
+                opt.Add(A("num_pick"), numPick);
+
+                var entries = new List<object?>();
+                foreach (ItemOption.Entry entry in option.Entries) {
+                    var entryDoc = new EtfMap();
+                    if (entry.BasicAttribute.HasValue) {
+                        entryDoc.Add(A("basic_attribute"), (long) entry.BasicAttribute.Value);
+                    } else if (entry.SpecialAttribute.HasValue) {
+                        entryDoc.Add(A("special_attribute"), (long) entry.SpecialAttribute.Value);
+                    }
+
+                    if (entry.Values.HasValue) {
+                        entryDoc.Add(A("values"), RangeDoc(entry.Values.Value.Min, entry.Values.Value.Max));
+                    } else if (entry.Rates.HasValue) {
+                        entryDoc.Add(A("rates"), RangeDoc(entry.Rates.Value.Min, entry.Rates.Value.Max));
+                    }
+
+                    entries.Add(entryDoc);
+                }
+
+                opt.Add(A("entries"), entries);
+                rarityDocs.Add(rarity.ToString(), opt);
+            }
+
+            options.Add(id.ToString(), rarityDocs);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("options"), options);
+        return table;
+    }
+
+    private static EtfMap ProjectInsignia(InsigniaTable insignia) {
+        var entries = new EtfMap();
+        foreach ((int id, InsigniaTable.Entry entry) in insignia.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("type"), (long) entry.Type);
+            entryDoc.Add(A("code"), (long) entry.Code);
+            entryDoc.Add(A("title_id"), (long) entry.Code); // ms2ex reads title_id for title-type insignias
+            entryDoc.Add(A("buff_id"), (long) entry.BuffId);
+            entryDoc.Add(A("buff_level"), (long) entry.BuffLevel);
+            entries.Add(id.ToString(), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectMagicPath(MagicPathTable magicPath) {
+        var entries = new EtfMap();
+        foreach ((long id, IReadOnlyList<MagicPath> paths) in magicPath.Entries) {
+            var pathList = new List<object?>();
+            foreach (MagicPath path in paths) {
+                var pathDoc = new EtfMap();
+                pathDoc.Add(A("align"), path.Align);
+                pathDoc.Add(A("align_height"), (long) path.AlignHeight);
+                pathDoc.Add(A("rotate?"), path.Rotate);
+                pathDoc.Add(A("ignore_adjust"), path.IgnoreAdjust);
+                pathDoc.Add(A("direction"), VecF(path.Direction));
+                pathDoc.Add(A("fire_offset"), VecF(path.FireOffset));
+                pathDoc.Add(A("fire_fixed"), VecF(path.FireFixed));
+                pathDoc.Add(A("control_value_0"), VecF(path.ControlValue0));
+                pathDoc.Add(A("control_value_1"), VecF(path.ControlValue1));
+                pathDoc.Add(A("velocity"), (double) path.Velocity);
+                pathDoc.Add(A("distance"), (double) path.Distance);
+                pathDoc.Add(A("rotate_z_degree"), (double) path.RotateZDegree);
+                pathDoc.Add(A("life_time"), (double) path.LifeTime);
+                pathDoc.Add(A("delay_time"), (double) path.DelayTime);
+                pathDoc.Add(A("spawn_time"), (double) path.SpawnTime);
+                pathDoc.Add(A("destroy_time"), (double) path.DestroyTime);
+                pathList.Add(pathDoc);
+            }
+
+            entries.Add(id.ToString(), pathList);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static List<object?> TupleList(IReadOnlyDictionary<BasicAttribute, int> values) =>
+        List(values, pair => (object?) new EtfTuple(ToSnake(pair.Key.ToString()), (long) pair.Value));
+
+    private static EtfMap RangeDoc<T>(T min, T max) where T : INumber<T>  {
+        var range = new EtfMap();
+        if (typeof(T) == typeof(int)) {
+            range.Add(A("min"), Convert.ToInt64(min));
+            range.Add(A("max"), Convert.ToInt64(max));
+        } else {
+            range.Add(A("min"), Convert.ToDouble(min));
+            range.Add(A("max"), Convert.ToDouble(max));
+        }
+
+        return range;
+    }
+}

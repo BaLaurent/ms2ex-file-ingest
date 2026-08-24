@@ -25,6 +25,7 @@
         <PackageReference Include="Maple2.PacketLib" Version="1.0.2" />
         <PackageReference Include="Pastel" Version="3.0.0" />
         <PackageReference Include="SharpZipLib" Version="1.4.2" />
+        <PackageReference Include="StackExchange.Redis" Version="2.7.33" />
     </ItemGroup>
 
     <ItemGroup>

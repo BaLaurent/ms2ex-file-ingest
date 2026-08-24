@@ -1,0 +1,114 @@
+using Maple2.File.Ingest.Mapper;
+using static Maple2.File.Ingest.Projection.Doc;
+using Maple2.File.Ingest.Etf;
+using Maple2.Model.Metadata;
+
+namespace Maple2.File.Ingest.Projection;
+
+/// <summary>
+/// Merges MapMetadata with per-xblock MapEntity results into a single
+/// `map:<id>` document, as consumed by Ms2ex.Storage.Maps.
+/// </summary>
+public static class MapProjection {
+    public static EtfMap Project(MapMetadata map, IList<MapEntity> entities) {
+        var doc = new EtfMap();
+        doc.Add(A("id"), (long) map.Id);
+        doc.Add(A("name"), map.Name ?? string.Empty);
+        doc.Add(A("x_block"), map.XBlock);
+
+        var boundings = new List<object?>();
+        var pcSpawns = new List<object?>();
+        var npcSpawns = new List<object?>();
+        var mobSpawns = new List<object?>();
+        var portals = new List<object?>();
+
+        foreach (MapEntity entity in entities) {
+            switch (entity.Block) {
+                case Ms2Bounding bounding:
+                    var bounds = new EtfMap();
+                    bounds.Add(A("position1"), Vec(bounding.Position1));
+                    bounds.Add(A("position2"), Vec(bounding.Position2));
+                    boundings.Add(bounds);
+                    break;
+                case SpawnPointPC pcSpawn:
+                    var pcDoc = new EtfMap();
+                    pcDoc.Add(A("enable"), pcSpawn.Enable);
+                    pcDoc.Add(A("visible"), pcSpawn.Visible);
+                    pcDoc.Add(A("position"), Vec(pcSpawn.Position));
+                    pcDoc.Add(A("rotation"), Vec(pcSpawn.Rotation));
+                    pcSpawns.Add(pcDoc);
+                    break;
+                case SpawnPointNPC npcSpawn:
+                    SplitNpcSpawn(npcSpawn, npcSpawns, mobSpawns);
+                    break;
+                case Portal portal:
+                    var portalDoc = new EtfMap();
+                    portalDoc.Add(A("id"), (long) portal.Id);
+                    portalDoc.Add(A("target_map_id"), (long) portal.TargetMapId);
+                    portalDoc.Add(A("enable"), portal.Enable);
+                    portalDoc.Add(A("visible"), portal.Visible);
+                    portalDoc.Add(A("minimap_visible"), portal.MinimapVisible);
+                    portalDoc.Add(A("position"), Vec(portal.Position));
+                    portalDoc.Add(A("rotation"), Vec(portal.Rotation));
+                    portals.Add(portalDoc);
+                    break;
+            }
+        }
+
+        doc.Add(A("boundings"), boundings);
+        doc.Add(A("pc_spawns"), pcSpawns);
+        doc.Add(A("npc_spawns"), npcSpawns);
+        doc.Add(A("mob_spawns"), mobSpawns);
+        doc.Add(A("portals"), portals);
+
+        return doc;
+    }
+
+    private static void SplitNpcSpawn(SpawnPointNPC spawn, List<object?> npcSpawns, List<object?> mobSpawns) {
+        // friendly == 0 -> mob; friendly > 0 -> interactable npc
+        List<SpawnPointNPCListEntry> npcs = new();
+        List<int> mobs = new();
+
+        foreach (SpawnPointNPCListEntry entry in spawn.NpcList) {
+            if (NpcMapper.NpcMetadataById.TryGetValue(entry.NpcId, out NpcMetadata? metadata)) {
+                if (metadata.Basic.Friendly > 0) {
+                    npcs.Add(entry);
+                } else {
+                    for (int i = 0; i < entry.Count; i++) {
+                        mobs.Add(entry.NpcId);
+                    }
+                }
+            } else {
+                // unknown npc: keep it as a mob so fields still populate
+                for (int i = 0; i < entry.Count; i++) {
+                    mobs.Add(entry.NpcId);
+                }
+            }
+        }
+
+        if (npcs.Count > 0) {
+            var npcDoc = new EtfMap();
+            npcDoc.Add(A("npc_list"), List(npcs, entry => {
+                var pair = new EtfMap();
+                pair.Add(A("npc_id"), (long) entry.NpcId);
+                pair.Add(A("count"), (long) entry.Count);
+                return (object?) pair;
+            }));
+            npcDoc.Add(A("regen_check_time"), (long) spawn.RegenCheckTime);
+            npcDoc.Add(A("population"), (long) npcs.Sum(e => e.Count));
+            npcDoc.Add(A("position"), Vec(spawn.Position));
+            npcDoc.Add(A("rotation"), Vec(spawn.Rotation));
+            npcSpawns.Add(npcDoc);
+        }
+
+        if (mobs.Count > 0) {
+            var mobDoc = new EtfMap();
+            mobDoc.Add(A("npc_ids"), List(mobs, id => (long) id));
+            mobDoc.Add(A("regen_check_time"), (long) spawn.RegenCheckTime);
+            mobDoc.Add(A("population"), (long) mobs.Count);
+            mobDoc.Add(A("position"), Vec(spawn.Position));
+            mobDoc.Add(A("rotation"), Vec(spawn.Rotation));
+            mobSpawns.Add(mobDoc);
+        }
+    }
+}
