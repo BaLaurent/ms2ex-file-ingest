@@ -1,0 +1,27 @@
+services:
+  ms2ex-file-ingest:
+    build: .
+    image: ms2ex-file-ingest
+    depends_on:
+      - redis
+    environment:
+      MS2_DATA_FOLDER: /data/ms2
+      LANGUAGE: ${LANGUAGE:-en}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    volumes:
+      # point this at your MapleStory 2 client folder (Xml.m2d, Server.m2d,
+      # Resource/Exported.m2d)
+      - ${MS2_DATA_FOLDER:?set MS2_DATA_FOLDER in .env}:/data/ms2
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--save", "60", "1", "--appendonly", "no"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:
