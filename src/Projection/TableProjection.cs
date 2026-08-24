@@ -19,6 +19,8 @@ public static class TableProjection {
             ItemOptionStaticTable or ItemOptionRandomTable => Wrap(ProjectOptionGeneric(metadata.Table)),
             InsigniaTable insignia => Wrap(ProjectInsignia(insignia)),
             MagicPathTable magicPath => Wrap(ProjectMagicPath(magicPath)),
+            ChatStickerTable chatSticker => Wrap(ProjectChatSticker(chatSticker)),
+            ExpTable exp => Wrap(ProjectExp(exp)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -189,6 +191,32 @@ public static class TableProjection {
 
         var table = new EtfMap();
         table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectChatSticker(ChatStickerTable chatSticker) {
+        var entries = new EtfMap();
+        foreach ((int id, ChatStickerMetadata sticker) in chatSticker.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("id"), (long) sticker.Id);
+            entryDoc.Add(A("group_id"), (long) sticker.GroupId);
+            entries.Add(id.ToString(), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectExp(ExpTable exp) {
+        // ms2ex only consumes the level -> exp-to-next-level mapping
+        var nextExp = new EtfMap();
+        foreach ((int level, long tnl) in exp.NextExp) {
+            nextExp.Add(level.ToString(), tnl);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("next_exp"), nextExp);
         return table;
     }
 
