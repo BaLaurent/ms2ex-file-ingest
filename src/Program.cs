@@ -168,11 +168,23 @@ async Task IngestMaps() {
         .GroupBy(entity => entity.XBlock)
         .ToDictionary(group => group.Key, group => group.ToList());
 
+    // hostile npcs indexed by their main tags, for mapspawntag-based mob spawns
+    var npcsByTag = new Dictionary<string, List<int>>();
+    foreach (NpcMetadata npc in NpcMapper.NpcMetadataById.Values) {
+        if (npc.Basic.Friendly != 0 || npc.Id < 20000000) continue;
+        foreach (string tag in npc.Basic.MainTags) {
+            if (!npcsByTag.TryGetValue(tag, out List<int>? ids)) {
+                ids = npcsByTag[tag] = new List<int>();
+            }
+            ids.Add(npc.Id);
+        }
+    }
+
     await WriteSet("map", () => mapsByXBlock.Select(pair => {
         entitiesByXBlock.TryGetValue(pair.Key, out List<MapEntity>? entities);
         return new KeyValuePair<string, byte[]>(
             $"{pair.Value.Id}",
-            EtfWriter.Encode(MapProjection.Project(pair.Value, entities ?? new List<MapEntity>())));
+            EtfWriter.Encode(MapProjection.Project(pair.Value, entities ?? new List<MapEntity>(), npcsByTag)));
     }));
 }
 

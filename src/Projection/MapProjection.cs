@@ -10,7 +10,7 @@ namespace Maple2.File.Ingest.Projection;
 /// `map:<id>` document, as consumed by Ms2ex.Storage.Maps.
 /// </summary>
 public static class MapProjection {
-    public static EtfMap Project(MapMetadata map, IList<MapEntity> entities) {
+    public static EtfMap Project(MapMetadata map, IList<MapEntity> entities, Dictionary<string, List<int>>? npcsByTag = null) {
         var doc = new EtfMap();
         doc.Add(A("id"), (long) map.Id);
         doc.Add(A("name"), map.Name ?? string.Empty);
@@ -21,6 +21,7 @@ public static class MapProjection {
         var npcSpawns = new List<object?>();
         var mobSpawns = new List<object?>();
         var portals = new List<object?>();
+        var regionSpawns = new Dictionary<int, Ms2RegionSpawn>();
 
         foreach (MapEntity entity in entities) {
             switch (entity.Block) {
@@ -41,6 +42,9 @@ public static class MapProjection {
                 case SpawnPointNPC npcSpawn:
                     SplitNpcSpawn(npcSpawn, npcSpawns, mobSpawns);
                     break;
+                case Ms2RegionSpawn regionSpawn:
+                    regionSpawns[regionSpawn.Id] = regionSpawn;
+                    break;
                 case Portal portal:
                     var portalDoc = new EtfMap();
                     portalDoc.Add(A("id"), (long) portal.Id);
@@ -53,6 +57,32 @@ public static class MapProjection {
                     portals.Add(portalDoc);
                     break;
             }
+        }
+
+        // regular fields spawn mobs via the mapspawntag table joined with
+        // region spawn volumes and npc main tags (dungeons use SpawnPointNPC
+        // entities instead, handled by SplitNpcSpawn above)
+        foreach (MapMetadataSpawn spawn in map.Spawns) {
+            if (npcsByTag == null || spawn.Population <= 0 || spawn.Tags.Length == 0) continue;
+            if (!regionSpawns.TryGetValue(spawn.Id, out Ms2RegionSpawn? region)) continue;
+
+            var npcIds = new List<int>();
+            foreach (string tag in spawn.Tags) {
+                if (npcsByTag.TryGetValue(tag, out List<int>? ids)) npcIds.AddRange(ids);
+            }
+            if (npcIds.Count == 0) continue;
+
+            var mobDoc = new EtfMap();
+            List<long> instances = new();
+            for (int i = 0; i < spawn.Population; i++) {
+                instances.Add((long) npcIds[i % npcIds.Count]);
+            }
+            mobDoc.Add(A("npc_ids"), instances);
+            mobDoc.Add(A("regen_check_time"), (long) spawn.Cooldown);
+            mobDoc.Add(A("population"), (long) spawn.Population);
+            mobDoc.Add(A("position"), Vec(region.Position));
+            mobDoc.Add(A("rotation"), Vec(region.Rotation));
+            mobSpawns.Add(mobDoc);
         }
 
         doc.Add(A("boundings"), boundings);
