@@ -1,5 +1,6 @@
 using static Maple2.File.Ingest.Projection.Doc;
 using System.Numerics;
+using Maple2.Model.Common;
 using Maple2.File.Ingest.Etf;
 using Maple2.Model.Enum;
 using Maple2.Model.Metadata;
@@ -11,6 +12,12 @@ namespace Maple2.File.Ingest.Projection;
 /// documents: job.xml, itemoption*.xml, nametagsymbol.xml, magicpath.xml.
 /// </summary>
 public static class TableProjection {
+    // upstream TableNames constants use globs for merged tables (e.g. several
+    // exp files parsed into one record); we store a single document per table
+    internal static readonly Dictionary<string, string> NameOverrides = new() {
+        [TableNames.EXP] = "exp.xml",
+    };
+
     public static EtfMap? Project(TableMetadata metadata) {
         return metadata.Table switch {
             JobTable job => Wrap(ProjectJob(job)),

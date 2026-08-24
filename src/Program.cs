@@ -104,7 +104,7 @@ await WriteSet("table", () => {
     }
 
     return mapper.Results
-        .Select(metadata => (metadata.Name, Doc: TableProjection.Project(metadata)))
+        .Select(metadata => (Name: Name(metadata.Name), Doc: TableProjection.Project(metadata)))
         .Where(entry => entry.Doc != null)
         .Select(entry => new KeyValuePair<string, byte[]>(entry.Name, EtfWriter.Encode(entry.Doc!)));
 });
@@ -176,6 +176,10 @@ async Task IngestMaps() {
     }));
 }
 
+
+static string Name(string tableName) =>
+    TableProjection.NameOverrides.TryGetValue(tableName, out string? renamed) ? renamed : tableName;
+
 async Task WriteSet(string set, Func<IEnumerable<KeyValuePair<string, byte[]>>> produce) {
     // checksum covers every document id + encoded value so unchanged source data skips the set
     uint checksum = 0;
@@ -187,12 +191,13 @@ async Task WriteSet(string set, Func<IEnumerable<KeyValuePair<string, byte[]>>> 
     }
 
     Console.Write($"Processing {set} ({entries.Count} docs)... ");
-    if (await sink.IsUnchangedAsync(set, checksum)) {
+    if (!dropData && await sink.IsUnchangedAsync(set, checksum)) {
         Console.WriteLine("unchanged, skipping".ColorGreen());
         return;
     }
 
     Stopwatch stopwatch = Stopwatch.StartNew();
+    // --drop-data clears the set first so renamed/removed keys don't linger
     if (dropData || dryRun) {
         await sink.DropSetAsync(set);
     }
