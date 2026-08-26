@@ -119,6 +119,14 @@ await WriteSet("item", () => {
 await WriteSet("npc", () => {
     var mapper = new NpcMapper(xmlReader, language);
     mapper.Process();
+
+    Console.WriteLine(
+        "corpse hitAble distribution: " +
+        string.Join(", ", NpcMapper.CorpseHitAbleCounts.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}: {kv.Value}")));
+    Console.WriteLine(
+        $"npcs with hitAble != 0: {NpcMapper.NonZeroHitAbleIds.Count}" +
+        (NpcMapper.NonZeroHitAbleIds.Count > 0 ? $": {string.Join(", ", NpcMapper.NonZeroHitAbleIds.Take(30))}" : ""));
+
     return mapper.Results.Select(entry =>
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(NpcProjection.Project(entry))));
 });

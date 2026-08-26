@@ -17,7 +17,27 @@ public static class NpcProjection {
         basic.Add(A("friendly"), (long) npc.Basic.Friendly);
         basic.Add(A("class"), (long) npc.Basic.Class);
         basic.Add(A("level"), (long) npc.Basic.Level);
+        basic.Add(A("custom_exp"), (long) npc.Basic.CustomExp);
         doc.Add(A("basic"), basic);
+
+        if (npc.DropInfo != null) {
+            var dropInfo = new EtfMap();
+            dropInfo.Add(A("drop_distance_base"), (double) npc.DropInfo.DropDistanceBase);
+            dropInfo.Add(A("drop_distance_random"), (long) npc.DropInfo.DropDistanceRandom);
+            dropInfo.Add(A("global_drop_box_ids"), List(npc.DropInfo.GlobalDropBoxIds, id => (long) id));
+            dropInfo.Add(A("dead_global_drop_box_ids"), List(npc.DropInfo.DeadGlobalDropBoxIds, id => (long) id));
+            dropInfo.Add(A("individual_drop_box_ids"), List(npc.DropInfo.IndividualDropBoxIds, id => (long) id));
+            dropInfo.Add(A("global_hit_drop_box_ids"), List(npc.DropInfo.GlobalHitDropBoxIds, id => (long) id));
+            dropInfo.Add(A("individual_hit_drop_box_ids"), List(npc.DropInfo.IndividualHitDropBoxIds, id => (long) id));
+            doc.Add(A("drop_info"), dropInfo);
+        }
+
+        // only present when the source data flags the corpse as hittable
+        if (npc.Corpse != null) {
+            var corpse = new EtfMap();
+            corpse.Add(A("hit_able"), npc.Corpse.HitAble);
+            doc.Add(A("corpse"), corpse);
+        }
 
         var model = new EtfMap();
         model.Add(A("name"), npc.Model.Name);

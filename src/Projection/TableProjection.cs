@@ -216,13 +216,23 @@ public static class TableProjection {
     }
 
     private static EtfMap ProjectExp(ExpTable exp) {
-        // ms2ex only consumes the level -> exp-to-next-level mapping
+        // expBase is keyed by table id then level; table 2 holds mob kill exp
+        var expBase = new EtfMap();
+        foreach ((int tableId, IReadOnlyDictionary<int, long> levels) in exp.ExpBase) {
+            var levelDoc = new EtfMap();
+            foreach ((int level, long value) in levels) {
+                levelDoc.Add(level.ToString(), value);
+            }
+            expBase.Add(tableId.ToString(), levelDoc);
+        }
+
         var nextExp = new EtfMap();
         foreach ((int level, long tnl) in exp.NextExp) {
             nextExp.Add(level.ToString(), tnl);
         }
 
         var table = new EtfMap();
+        table.Add(A("exp_base"), expBase);
         table.Add(A("next_exp"), nextExp);
         return table;
     }

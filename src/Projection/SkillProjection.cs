@@ -20,6 +20,12 @@ public static class SkillProjection {
         property.Add(A("type"), (long) skill.Property.Type);
         doc.Add(A("property"), property);
 
+        // state flags consumed by ms2ex for combat/ui decisions
+        var state = new EtfMap();
+        state.Add(A("in_battle"), skill.State.InBattle);
+        state.Add(A("state"), (long) skill.Property.State);
+        doc.Add(A("state"), state);
+
         // levels are keyed by STRINGS "1".."N" in ms2ex
         var levels = new EtfMap();
         foreach ((short levelId, SkillMetadataLevel level) in skill.Levels) {
