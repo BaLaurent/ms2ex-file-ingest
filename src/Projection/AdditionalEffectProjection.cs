@@ -25,6 +25,10 @@ public static class AdditionalEffectProjection {
         doc.Add(A("reset_condition"), (long) effect.Property.ResetCondition);
         doc.Add(A("persist_end_tick"), (long) BuffResetCondition.PersistEndTick);
 
+        var update = new EtfMap();
+        update.Add(A("reset_cooldown"), effect.Update.ResetCooldown.Select(id => (long) id));
+        doc.Add(A("update"), update);
+
         if (effect.Shield != null) {
             var shield = new EtfMap();
             shield.Add(A("hp_value"), (long) effect.Shield.HpValue);
