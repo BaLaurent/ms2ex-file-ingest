@@ -19,6 +19,7 @@ public static class ItemProjection {
 
         var limit = new EtfMap();
         limit.Add(A("level"), (long) item.Limit.Level);
+        limit.Add(A("gender"), (long) item.Limit.Gender);
         limit.Add(A("job_recommends"), List(item.Limit.JobRecommends, job => (long) job));
         limit.Add(A("transfer_type"), (long) item.Limit.TransferType);
         limit.Add(A("trade_max_rarity"), (long) item.Limit.TradeMaxRarity);
