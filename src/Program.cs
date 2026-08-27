@@ -103,10 +103,22 @@ await WriteSet("table", () => {
         }
     }
 
-    return mapper.Results
+    var docs = mapper.Results
         .Select(metadata => (Name: Name(metadata.Name), Doc: TableProjection.Project(metadata)))
         .Where(entry => entry.Doc != null)
-        .Select(entry => new KeyValuePair<string, byte[]>(entry.Name, EtfWriter.Encode(entry.Doc!)));
+        .Select(entry => new KeyValuePair<string, byte[]>(entry.Name, EtfWriter.Encode(entry.Doc!)))
+        .ToList();
+
+    // server-side monster drop tables; npc drop_info references these box ids
+    var dropMapper = new ServerDropMapper(serverReader);
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "globaldropitembox.xml",
+        EtfWriter.Encode(DropProjection.GlobalDropItemBox(dropMapper.GlobalDropItemBox()))));
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "individualdropitem.xml",
+        EtfWriter.Encode(DropProjection.IndividualDropItem(dropMapper.IndividualDropItem()))));
+
+    return docs;
 });
 
 await WriteSet("item", () => {
@@ -119,13 +131,6 @@ await WriteSet("item", () => {
 await WriteSet("npc", () => {
     var mapper = new NpcMapper(xmlReader, language);
     mapper.Process();
-
-    Console.WriteLine(
-        "corpse hitAble distribution: " +
-        string.Join(", ", NpcMapper.CorpseHitAbleCounts.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}: {kv.Value}")));
-    Console.WriteLine(
-        $"npcs with hitAble != 0: {NpcMapper.NonZeroHitAbleIds.Count}" +
-        (NpcMapper.NonZeroHitAbleIds.Count > 0 ? $": {string.Join(", ", NpcMapper.NonZeroHitAbleIds.Take(30))}" : ""));
 
     return mapper.Results.Select(entry =>
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(NpcProjection.Project(entry))));

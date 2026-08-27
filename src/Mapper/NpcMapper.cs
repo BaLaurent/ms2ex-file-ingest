@@ -14,10 +14,6 @@ public class NpcMapper : TypeMapper<NpcMetadata> {
 
     public static Dictionary<int, NpcMetadata> NpcMetadataById { get; } = new();
 
-    // temporary diagnostics: distribution of raw corpse hitAble values
-    public static readonly Dictionary<int, int> CorpseHitAbleCounts = new();
-    public static readonly List<int> NonZeroHitAbleIds = new();
-
     public NpcMapper(M2dReader xmlReader, string language) {
         parser = new NpcParser(xmlReader, language);
     }
@@ -25,11 +21,6 @@ public class NpcMapper : TypeMapper<NpcMetadata> {
     protected override IEnumerable<NpcMetadata> Map() {
         foreach ((int id, string name, NpcData data, List<EffectDummy> _) in parser.Parse()) {
             Debug.Assert(data.collision.shape == "box" || string.IsNullOrWhiteSpace(data.collision.shape));
-
-            CorpseHitAbleCounts[data.corpse.hitAble] = CorpseHitAbleCounts.GetValueOrDefault(data.corpse.hitAble) + 1;
-            if (data.corpse.hitAble != 0) {
-                NonZeroHitAbleIds.Add(id);
-            }
 
             var metadata = new NpcMetadata(Id: id,
                 Name: name,

@@ -21,6 +21,7 @@ public static class ItemProjection {
         limit.Add(A("level"), (long) item.Limit.Level);
         limit.Add(A("job_recommends"), List(item.Limit.JobRecommends, job => (long) job));
         limit.Add(A("transfer_type"), (long) item.Limit.TransferType);
+        limit.Add(A("trade_max_rarity"), (long) item.Limit.TradeMaxRarity);
         doc.Add(A("limit"), limit);
 
         // job filtering in helpers/item_box.ex
@@ -29,6 +30,7 @@ public static class ItemProjection {
         var property = new EtfMap();
         property.Add(A("type"), (long) item.Property.Type);
         property.Add(A("ride"), (long) item.Property.Ride);
+        property.Add(A("tradable_count"), (long) item.Property.TradableCount);
         doc.Add(A("property"), property);
 
         var option = new EtfMap();

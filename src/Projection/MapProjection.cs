@@ -16,6 +16,12 @@ public static class MapProjection {
         doc.Add(A("name"), map.Name ?? string.Empty);
         doc.Add(A("x_block"), map.XBlock);
 
+        // drop groups gate on these (map type + continent conditions)
+        var property = new EtfMap();
+        property.Add(A("type"), (long) map.Property.Type);
+        property.Add(A("continent"), (long) map.Property.Continent);
+        doc.Add(A("property"), property);
+
         var boundings = new List<object?>();
         var pcSpawns = new List<object?>();
         var npcSpawns = new List<object?>();

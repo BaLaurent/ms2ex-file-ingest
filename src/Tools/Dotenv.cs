@@ -7,8 +7,9 @@ public static class DotEnv {
     public static void Load() {
         string dotenv = Path.Combine(Paths.SOLUTION_DIR, ".env");
 
+        // the file is optional: container runs get their settings from the
+        // compose environment and must not have them overridden below
         if (!IOFile.Exists(dotenv)) {
-            Console.WriteLine($"No .env file found at path: {dotenv}");
             return;
         }
 
@@ -24,6 +25,10 @@ public static class DotEnv {
             }
 
             string key = line[..index].Trim();
+            if (Environment.GetEnvironmentVariable(key) != null) {
+                continue;
+            }
+
             string value = line[(index + 1)..].Trim();
 
             Environment.SetEnvironmentVariable(key, value);
