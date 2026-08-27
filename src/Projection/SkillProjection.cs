@@ -24,6 +24,8 @@ public static class SkillProjection {
         var state = new EtfMap();
         state.Add(A("in_battle"), skill.State.InBattle);
         state.Add(A("state"), (long) skill.Property.State);
+        state.Add(A("cooldown_group_id"), (long) skill.State.CooldownGroupId);
+        state.Add(A("recharge_max_count"), (long) skill.State.RechargeMaxCount);
         doc.Add(A("state"), state);
 
         // levels are keyed by STRINGS "1".."N" in ms2ex
@@ -41,6 +43,7 @@ public static class SkillProjection {
         var doc = new EtfMap();
 
         doc.Add(A("condition"), level.Condition == null ? new List<object?>() : BeginConditionToList(level.Condition));
+        doc.Add(A("cooldown_time"), level.Condition?.CooldownTime ?? 0f);
 
         var consume = new EtfMap();
         if (level.Consume?.Stat is { Count: > 0 }) {
