@@ -46,6 +46,9 @@ public static class SkillProjection {
         doc.Add(A("cooldown_time"), level.Condition?.CooldownTime ?? 0f);
 
         var consume = new EtfMap();
+        consume.Add(A("use_item"), level.Consume?.UseItem ?? false);
+        consume.Add(A("meso"), (long) (level.Consume?.Meso ?? 0));
+        consume.Add(A("hp_rate"), (double) (level.Consume?.HpRate ?? 0f));
         if (level.Consume?.Stat is { Count: > 0 }) {
             consume.Add(A("stat"), StatMap(level.Consume.Stat, attr => ToSnake(attr.ToString())));
         } else {

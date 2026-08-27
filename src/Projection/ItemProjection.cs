@@ -30,6 +30,9 @@ public static class ItemProjection {
 
         var property = new EtfMap();
         property.Add(A("type"), (long) item.Property.Type);
+        property.Add(A("subtype"), (long) item.Property.SubType);
+        property.Add(A("is_skin"), item.Property.IsSkin);
+        property.Add(A("is_fragment"), item.Property.IsFragment);
         property.Add(A("ride"), (long) item.Property.Ride);
         property.Add(A("tradable_count"), (long) item.Property.TradableCount);
         doc.Add(A("property"), property);
@@ -44,6 +47,9 @@ public static class ItemProjection {
 
         doc.Add(A("function_name"), string.IsNullOrEmpty(item.Function?.Name) ? null : item.Function!.Name);
         doc.Add(A("function_param"), ParseParam(item.Function?.Parameters));
+        doc.Add(A("function_parameters"), string.IsNullOrEmpty(item.Function?.Parameters) ? null : item.Function!.Parameters);
+        doc.Add(A("skill_id"), item.Skill == null ? null : (long) item.Skill.Id);
+        doc.Add(A("skill_level"), item.Skill == null ? null : (long) item.Skill.Level);
 
         doc.Add(A("content"), BuildContent(item, individualDrop));
 

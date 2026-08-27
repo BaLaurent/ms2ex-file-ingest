@@ -46,6 +46,21 @@ public static class AdditionalEffectProjection {
         status.Add(A("special_rates"), StatMap(effect.Status.SpecialRates, attr => ToSnake(attr.ToString())));
         doc.Add(A("status"), status);
 
+        if (effect.Recovery != null) {
+            var recovery = new EtfMap();
+            recovery.Add(A("recovery_rate"), (double) effect.Recovery.RecoveryRate);
+            recovery.Add(A("hp_value"), (long) effect.Recovery.HpValue);
+            recovery.Add(A("hp_rate"), (double) effect.Recovery.HpRate);
+            recovery.Add(A("sp_value"), (long) effect.Recovery.SpValue);
+            recovery.Add(A("sp_rate"), (double) effect.Recovery.SpRate);
+            recovery.Add(A("ep_value"), (long) effect.Recovery.EpValue);
+            recovery.Add(A("ep_rate"), (double) effect.Recovery.EpRate);
+            recovery.Add(A("disable_crit"), effect.Recovery.DisableCrit);
+            doc.Add(A("recovery"), recovery);
+        } else {
+            doc.Add(A("recovery"), null);
+        }
+
         return ($"{effect.Id}_{effect.Level}", doc);
     }
 }
