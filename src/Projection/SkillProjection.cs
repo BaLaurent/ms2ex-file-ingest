@@ -65,6 +65,7 @@ public static class SkillProjection {
 
                 var damage = new EtfMap();
                 damage.Add(A("rate"), attack.Damage == null ? 0.1d : (double) attack.Damage.Rate);
+                damage.Add(A("value"), attack.Damage == null ? 0L : attack.Damage.Value);
                 attackDoc.Add(A("damage"), damage);
 
                 attackDoc.Add(A("cube_magic_path_id"), (long) attack.CubeMagicPathId);
@@ -85,6 +86,24 @@ public static class SkillProjection {
                 }
 
                 attackDoc.Add(A("skills"), skills);
+
+                // dependOnDamageCount condition skills fire only when the hit
+                // deals damage (e.g. Flame Wave's burn effect 10300021)
+                var skillsOnDamage = new List<object?>();
+                foreach (SkillEffectMetadata effect in attack.SkillsOnDamage ?? []) {
+                    var effectDoc = new EtfMap();
+                    var firstSkill = effect.Skills.FirstOrDefault();
+                    effectDoc.Add(A("id"), (long) (firstSkill?.Id ?? 0));
+                    effectDoc.Add(A("level"), (long) (firstSkill?.Level ?? 0));
+
+                    var splash = new EtfMap();
+                    splash.Add(A("interval"), (long) (effect.Splash?.Interval ?? 0));
+                    effectDoc.Add(A("splash"), splash);
+
+                    skillsOnDamage.Add(effectDoc);
+                }
+
+                attackDoc.Add(A("skills_on_damage"), skillsOnDamage);
                 attacks.Add(attackDoc);
             }
 

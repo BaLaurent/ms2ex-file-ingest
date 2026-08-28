@@ -19,6 +19,7 @@ public static class AdditionalEffectProjection {
         property.Add(A("max_count"), (long) effect.Property.MaxCount);
         property.Add(A("duration_tick"), (long) effect.Property.DurationTick);
         property.Add(A("interval_tick"), (long) effect.Property.IntervalTick);
+        property.Add(A("delay_tick"), (long) effect.Property.DelayTick);
         doc.Add(A("property"), property);
 
         // ms2ex compares reset_condition against the PersistEndTick constant
@@ -61,6 +62,45 @@ public static class AdditionalEffectProjection {
             doc.Add(A("recovery"), null);
         }
 
+        doc.Add(A("dot"), DotMap(effect.Dot));
+
         return ($"{effect.Id}_{effect.Level}", doc);
+    }
+
+    private static EtfMap? DotMap(AdditionalEffectMetadataDot? dot) {
+        if (dot == null) {
+            return null;
+        }
+
+        var doc = new EtfMap();
+        if (dot.Damage != null) {
+            var damage = new EtfMap();
+            damage.Add(A("type"), (long) dot.Damage.Type);
+            damage.Add(A("element"), (long) dot.Damage.Element);
+            damage.Add(A("use_grade"), dot.Damage.UseGrade);
+            damage.Add(A("rate"), (double) dot.Damage.Rate);
+            damage.Add(A("hp_value"), (long) dot.Damage.HpValue);
+            damage.Add(A("sp_value"), (long) dot.Damage.SpValue);
+            damage.Add(A("ep_value"), (long) dot.Damage.EpValue);
+            damage.Add(A("damage_by_target_max_hp"), (double) dot.Damage.DamageByTargetMaxHp);
+            damage.Add(A("recover_hp_by_damage"), (double) dot.Damage.RecoverHpByDamage);
+            damage.Add(A("is_const_damage"), dot.Damage.IsConstDamage);
+            damage.Add(A("not_kill"), dot.Damage.NotKill);
+            doc.Add(A("damage"), damage);
+        } else {
+            doc.Add(A("damage"), null);
+        }
+
+        if (dot.Buff != null) {
+            var buff = new EtfMap();
+            buff.Add(A("target"), (long) dot.Buff.Target);
+            buff.Add(A("id"), (long) dot.Buff.Id);
+            buff.Add(A("level"), (long) dot.Buff.Level);
+            doc.Add(A("buff"), buff);
+        } else {
+            doc.Add(A("buff"), null);
+        }
+
+        return doc;
     }
 }
