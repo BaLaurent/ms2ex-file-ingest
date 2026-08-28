@@ -11,6 +11,7 @@ using Maple2.File.IO;
 using Maple2.File.Parser.Flat;
 using Maple2.File.Parser.MapXBlock;
 using Maple2.File.Parser.Tools;
+using Maple2.Model.Enum;
 using Maple2.Model.Metadata;
 
 const string locale = "NA";
@@ -21,6 +22,11 @@ CultureInfo.CurrentCulture = new CultureInfo("en-US");
 
 bool dropData = false;
 bool dryRun = false;
+bool probeTicks = false;
+bool probeEffects = false;
+bool probeSkill = false;
+HashSet<int> probeEffectIds = [];
+HashSet<int> probeSkillIds = [];
 string? dryRunDir = null;
 
 for (int i = 0; i < args.Length; i++) {
@@ -31,6 +37,23 @@ for (int i = 0; i < args.Length; i++) {
         case "--dry-run":
             dryRun = true;
             dryRunDir = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : null;
+            break;
+        case "--probe-ticks":
+            probeTicks = true;
+            break;
+        case "--probe-effects":
+            probeEffects = true;
+            probeEffectIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
+            break;
+        case "--probe-skill":
+            probeSkill = true;
+            probeSkillIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
             break;
     }
 }
@@ -83,6 +106,21 @@ using var serverReader = new M2dReader(serverPath);
 
 // Filter Xml results based on feature settings.
 Filter.Load(xmlReader, locale, "Live");
+
+if (probeTicks) {
+    ProbeTickSkills(xmlReader);
+    return;
+}
+
+if (probeEffects) {
+    ProbeEffects(xmlReader);
+    return;
+}
+
+if (probeSkill) {
+    ProbeSkills(xmlReader);
+    return;
+}
 
 // tables first: the item projection joins individual-item-drop & break tables
 IndividualItemDropTable? individualDropTable = null;
@@ -232,4 +270,113 @@ async Task WriteSet(string set, Func<IEnumerable<KeyValuePair<string, byte[]>>> 
 
     await sink.WriteAsync(set, entries, checksum);
     Console.WriteLine($"wrote in {stopwatch.ElapsedMilliseconds}ms");
+}
+
+void ProbeSkills(M2dReader xmlReader) {
+    var skillMapper = new SkillMapper(xmlReader, language);
+    skillMapper.Process();
+
+    string Splash(SkillEffectMetadataSplash? s) => s == null
+        ? "null"
+        : $"interval={s.Interval} delay={s.Delay} removeDelay={s.RemoveDelay} immediate={s.ImmediateActive}";
+
+    string Effects(SkillEffectMetadata[] list) => string.Join(";", list.Select(e =>
+        $"{string.Join("+", e.Skills.Select(k => $"{k.Id}@{k.Level}"))} splash=({Splash(e.Splash)}) fireCount={e.FireCount}"));
+
+    foreach (var s in skillMapper.Results) {
+        if (!probeSkillIds.Contains(s.Id)) continue;
+        Console.WriteLine($"--- skill {s.Id} \"{s.Name}\" element={s.Property.Element} atk={s.Property.AttackType} ---");
+        foreach ((short lvl, SkillMetadataLevel lv) in s.Levels.OrderBy(kv => kv.Key).Take(3)) {
+            Console.WriteLine($"  lvl {lvl}: levelSkills=[{Effects(lv.Skills ?? [])}]");
+            foreach (var motion in lv.Motions ?? []) {
+                foreach (var attack in motion.Attacks ?? []) {
+                    Console.WriteLine($"    attack: rate={attack.Damage?.Rate} value={attack.Damage?.Value} count={attack.Damage?.Count} cubePath={attack.CubeMagicPathId} targetCount={attack.TargetCount}");
+                    Console.WriteLine($"      skills=[{Effects(attack.Skills ?? [])}]");
+                    Console.WriteLine($"      skillsOnDamage=[{Effects(attack.SkillsOnDamage ?? [])}]");
+                }
+            }
+        }
+        Console.WriteLine();
+    }
+}
+
+void ProbeEffects(M2dReader xmlReader) {
+    var effectMapper = new AdditionalEffectMapper(xmlReader);
+    effectMapper.Process();
+
+    string Basic(IReadOnlyDictionary<BasicAttribute, long> d) => string.Join(",", d.Select(kv => $"{kv.Key}:{kv.Value}"));
+    string Rate(IReadOnlyDictionary<BasicAttribute, float> d) => string.Join(",", d.Select(kv => $"{kv.Key}:{kv.Value}"));
+    string Special(IReadOnlyDictionary<SpecialAttribute, float> d) => string.Join(",", d.Select(kv => $"{kv.Key}:{kv.Value}"));
+    string Effects(SkillEffectMetadata[] list) => string.Join(",", list.Select(x => string.Join("+", x.Skills.Select(k => $"{k.Id}@{k.Level}"))));
+
+    foreach (var e in effectMapper.Results) {
+        if (!probeEffectIds.Contains(e.Id)) continue;
+        Console.WriteLine($"--- effect {e.Id}@{e.Level} ---");
+        Console.WriteLine($"property: dur={e.Property.DurationTick} int={e.Property.IntervalTick} delay={e.Property.DelayTick} maxCount={e.Property.MaxCount} type={e.Property.Type} category={e.Property.Category} event={e.Property.EventType} group={e.Property.Group} keepCond={e.Property.KeepCondition} resetCond={e.Property.ResetCondition} dotCond={e.Property.DotCondition} ride={e.Property.RideId} immuneBreak={e.Property.ImmuneBreak} stun={e.Property.Stun} cooldown={e.Property.CooldownTime} clearDist={e.Property.ClearOnDistanceFromCaster}");
+        Console.WriteLine($"condition: {e.Condition}");
+        Console.WriteLine($"status values: {Basic(e.Status.Values)}");
+        Console.WriteLine($"status rates: {Rate(e.Status.Rates)}");
+        Console.WriteLine($"status specialValues: {Special(e.Status.SpecialValues)}");
+        Console.WriteLine($"status specialRates: {Special(e.Status.SpecialRates)}");
+        Console.WriteLine($"status resistances: {Rate(e.Status.Resistances)}");
+        Console.WriteLine($"status compulsion: {e.Status.Compulsion} conversion: {e.Status.Conversion} immuneBreak: {e.Status.ImmuneBreak} invincible: {e.Status.Invincible} deathResHp: {e.Status.DeathResistanceHp}");
+        Console.WriteLine($"update cancel: {(e.Update.Cancel?.Ids is null ? "none" : string.Join(",", e.Update.Cancel.Ids))} checkSameCaster: {e.Update.Cancel?.CheckSameCaster} duration: {string.Join(";", (e.Update.Duration ?? []).Select(d => $"{d.Id}:{d.Rate}:{d.Value}"))} resetCooldown: {string.Join(",", e.Update.ResetCooldown)}");
+        Console.WriteLine($"reflect rate: {e.Reflect.Rate} effect: {e.Reflect.EffectId}@{e.Reflect.EffectLevel} count: {e.Reflect.Count}");
+        Console.WriteLine($"consume: hpRate={e.Consume.HpRate} spRate={e.Consume.SpRate} invoke: {e.InvokeEffect} modifyOverlap: {e.ModifyOverlapCount.Length}");
+        Console.WriteLine($"skills: {Effects(e.Skills)} tickSkills: {Effects(e.TickSkills)} recovery: {e.Recovery} shield: {e.Shield}");
+        Console.WriteLine();
+    }
+}
+
+void ProbeTickSkills(M2dReader xmlReader) {
+    var effectMapper = new AdditionalEffectMapper(xmlReader);
+    effectMapper.Process();
+    var effects = effectMapper.Results.ToList();
+
+    string Summary(AdditionalEffectMetadata? e) {
+        if (e == null) return "?";
+        string rec = e.Recovery == null ? "" : $"rec:{e.Recovery.HpValue}";
+        string dot = e.Dot?.Damage == null ? "" : $"dot:{e.Dot.Damage.Rate}";
+        string status = e.Status == null ? "" : $"status:{e.Status.Values.Count + e.Status.Rates.Count}";
+        string ticks = e.TickSkills.Length == 0 ? "" : $"ticks:{e.TickSkills.Length}";
+        return string.Join(" ", new[] { rec, dot, status, ticks }.Where(s => s.Length > 0));
+    }
+
+    AdditionalEffectMetadata? GetEffect(int id, int level) =>
+        effects.FirstOrDefault(e => e.Id == id && e.Level == level);
+
+    Console.WriteLine("=========== EFFECTS WITH TICK SKILLS ===========");
+    foreach (var e in effects) {
+        if (e.TickSkills.Length == 0) continue;
+        string chain = string.Join(",", e.TickSkills.SelectMany(x => x.Skills.Select(k => $"{k.Id}@{k.Level}({Summary(GetEffect(k.Id, k.Level))})")));
+        Console.WriteLine($"effect {e.Id}@{e.Level} dur={e.Property.DurationTick} int={e.Property.IntervalTick} -> {chain}");
+    }
+
+    Console.WriteLine("\n=========== SKILLS THAT APPLY THOSE EFFECTS ===========");
+    var skillMapper = new SkillMapper(xmlReader, language);
+    skillMapper.Process();
+    var tickingIds = effects.Where(e => e.TickSkills.Length > 0).Select(e => e.Id).ToHashSet();
+
+    foreach (var s in skillMapper.Results) {
+        var applied = new List<string>();
+        foreach (var lv in s.Levels.Values) {
+            foreach (var effect in (lv.Skills ?? [])) {
+                foreach (var sub in effect.Skills) {
+                    if (tickingIds.Contains(sub.Id)) applied.Add($"{sub.Id}@{sub.Level}");
+                }
+            }
+            foreach (var motion in lv.Motions ?? []) {
+                foreach (var attack in motion.Attacks ?? []) {
+                    foreach (var effect in (attack.Skills ?? []).Concat(attack.SkillsOnDamage ?? [])) {
+                        foreach (var sub in effect.Skills) {
+                            if (tickingIds.Contains(sub.Id)) applied.Add($"{sub.Id}@{sub.Level}");
+                        }
+                    }
+                }
+            }
+        }
+        if (applied.Count > 0) {
+            Console.WriteLine($"skill {s.Id} \"{s.Name}\" -> {string.Join(",", applied.Distinct())}");
+        }
+    }
 }

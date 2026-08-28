@@ -80,7 +80,10 @@ public static class SkillProjection {
 
                     var splash = new EtfMap();
                     splash.Add(A("interval"), (long) (effect.Splash?.Interval ?? 0));
+                    splash.Add(A("fire_count"), (long) effect.FireCount);
+                    splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
                     effectDoc.Add(A("splash"), splash);
+                    effectDoc.Add(A("has_splash"), effect.Splash != null);
 
                     skills.Add(effectDoc);
                 }
@@ -98,7 +101,10 @@ public static class SkillProjection {
 
                     var splash = new EtfMap();
                     splash.Add(A("interval"), (long) (effect.Splash?.Interval ?? 0));
+                    splash.Add(A("fire_count"), (long) effect.FireCount);
+                    splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
                     effectDoc.Add(A("splash"), splash);
+                    effectDoc.Add(A("has_splash"), effect.Splash != null);
 
                     skillsOnDamage.Add(effectDoc);
                 }

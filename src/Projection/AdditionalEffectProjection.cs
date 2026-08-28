@@ -20,6 +20,9 @@ public static class AdditionalEffectProjection {
         property.Add(A("duration_tick"), (long) effect.Property.DurationTick);
         property.Add(A("interval_tick"), (long) effect.Property.IntervalTick);
         property.Add(A("delay_tick"), (long) effect.Property.DelayTick);
+        property.Add(A("type"), (long) effect.Property.Type);
+        property.Add(A("category"), (long) effect.Property.Category);
+        property.Add(A("stun"), (long) effect.Property.Stun);
         doc.Add(A("property"), property);
 
         // ms2ex compares reset_condition against the PersistEndTick constant
@@ -27,6 +30,16 @@ public static class AdditionalEffectProjection {
         doc.Add(A("persist_end_tick"), (long) BuffResetCondition.PersistEndTick);
 
         var update = new EtfMap();
+
+        if (effect.Update.Cancel != null) {
+            var cancel = new EtfMap();
+            cancel.Add(A("check_same_caster"), effect.Update.Cancel.CheckSameCaster);
+            cancel.Add(A("ids"), effect.Update.Cancel.Ids.Select(id => (long) id).ToArray());
+            update.Add(A("cancel"), cancel);
+        } else {
+            update.Add(A("cancel"), null);
+        }
+
         update.Add(A("reset_cooldown"), effect.Update.ResetCooldown.Select(id => (long) id));
         doc.Add(A("update"), update);
 
@@ -63,8 +76,38 @@ public static class AdditionalEffectProjection {
         }
 
         doc.Add(A("dot"), DotMap(effect.Dot));
+        doc.Add(A("skills"), EffectSkillsMap(effect.Skills));
+        doc.Add(A("tick_skills"), EffectSkillsMap(effect.TickSkills));
+
+        doc.Add(
+            A("modify_overlap"),
+            effect.ModifyOverlapCount.Select(m => new EtfMap {
+                { A("id"), (long) m.Id },
+                { A("offset"), (long) m.OffsetCount },
+            }).ToArray()
+        );
 
         return ($"{effect.Id}_{effect.Level}", doc);
+    }
+
+    private static List<object?> EffectSkillsMap(IEnumerable<SkillEffectMetadata>? effects) {
+        var list = new List<object?>();
+        foreach (SkillEffectMetadata effect in effects ?? []) {
+            foreach (SkillEffectMetadata.Skill sub in effect.Skills) {
+                var doc = new EtfMap();
+                doc.Add(A("id"), (long) sub.Id);
+                doc.Add(A("level"), (long) sub.Level);
+
+                var splash = new EtfMap();
+                splash.Add(A("interval"), (long) (effect.Splash?.Interval ?? 0));
+                splash.Add(A("delay"), (long) (effect.Splash?.Delay ?? 0));
+                doc.Add(A("splash"), splash);
+
+                list.Add(doc);
+            }
+        }
+
+        return list;
     }
 
     private static EtfMap? DotMap(AdditionalEffectMetadataDot? dot) {
