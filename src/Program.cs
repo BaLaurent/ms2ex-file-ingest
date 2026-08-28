@@ -25,6 +25,7 @@ bool dryRun = false;
 bool probeTicks = false;
 bool probeEffects = false;
 bool probeSkill = false;
+bool probeSource = false;
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 string? dryRunDir = null;
@@ -51,6 +52,13 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-skill":
             probeSkill = true;
             probeSkillIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
+            break;
+        case "--probe-source":
+            probeSource = true;
+            probeEffectIds = (i + 1 < args.Length ? args[++i] : "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
                 .ToHashSet();
@@ -119,6 +127,11 @@ if (probeEffects) {
 
 if (probeSkill) {
     ProbeSkills(xmlReader);
+    return;
+}
+
+if (probeSource) {
+    ProbeEffectSource(xmlReader);
     return;
 }
 
@@ -281,12 +294,13 @@ void ProbeSkills(M2dReader xmlReader) {
         : $"interval={s.Interval} delay={s.Delay} removeDelay={s.RemoveDelay} immediate={s.ImmediateActive}";
 
     string Effects(SkillEffectMetadata[] list) => string.Join(";", list.Select(e =>
-        $"{string.Join("+", e.Skills.Select(k => $"{k.Id}@{k.Level}"))} splash=({Splash(e.Splash)}) fireCount={e.FireCount}"));
+        $"{string.Join("+", e.Skills.Select(k => $"{k.Id}@{k.Level}"))} splash=({Splash(e.Splash)}) fireCount={e.FireCount} overlap={e.Condition?.OverlapCount}"));
 
     foreach (var s in skillMapper.Results) {
         if (!probeSkillIds.Contains(s.Id)) continue;
-        Console.WriteLine($"--- skill {s.Id} \"{s.Name}\" element={s.Property.Element} atk={s.Property.AttackType} ---");
-        foreach ((short lvl, SkillMetadataLevel lv) in s.Levels.OrderBy(kv => kv.Key).Take(3)) {
+        var jobs = string.Join(",", s.Levels.Values.First().Condition.JobCode.Select(j => (int) j));
+        Console.WriteLine($"--- skill {s.Id} \"{s.Name}\" element={s.Property.Element} atk={s.Property.AttackType} type={s.Property.Type} jobs={jobs} ---");
+        foreach ((short lvl, SkillMetadataLevel lv) in s.Levels.OrderBy(kv => kv.Key)) {
             Console.WriteLine($"  lvl {lvl}: levelSkills=[{Effects(lv.Skills ?? [])}]");
             foreach (var motion in lv.Motions ?? []) {
                 foreach (var attack in motion.Attacks ?? []) {
@@ -322,7 +336,8 @@ void ProbeEffects(M2dReader xmlReader) {
         Console.WriteLine($"status compulsion: {e.Status.Compulsion} conversion: {e.Status.Conversion} immuneBreak: {e.Status.ImmuneBreak} invincible: {e.Status.Invincible} deathResHp: {e.Status.DeathResistanceHp}");
         Console.WriteLine($"update cancel: {(e.Update.Cancel?.Ids is null ? "none" : string.Join(",", e.Update.Cancel.Ids))} checkSameCaster: {e.Update.Cancel?.CheckSameCaster} duration: {string.Join(";", (e.Update.Duration ?? []).Select(d => $"{d.Id}:{d.Rate}:{d.Value}"))} resetCooldown: {string.Join(",", e.Update.ResetCooldown)}");
         Console.WriteLine($"reflect rate: {e.Reflect.Rate} effect: {e.Reflect.EffectId}@{e.Reflect.EffectLevel} count: {e.Reflect.Count}");
-        Console.WriteLine($"consume: hpRate={e.Consume.HpRate} spRate={e.Consume.SpRate} invoke: {e.InvokeEffect} modifyOverlap: {e.ModifyOverlapCount.Length}");
+        Console.WriteLine($"consume: hpRate={e.Consume.HpRate} spRate={e.Consume.SpRate} invoke: {e.InvokeEffect} modifyOverlap: [{string.Join(",", e.ModifyOverlapCount.Select(m => $"{m.Id}:{m.OffsetCount}"))}]");
+        Console.WriteLine($"dot: {(e.Dot?.Damage == null ? "none" : $"damage(type={e.Dot.Damage.Type} elem={e.Dot.Damage.Element} rate={e.Dot.Damage.Rate} hp={e.Dot.Damage.HpValue} const={e.Dot.Damage.IsConstDamage} notKill={e.Dot.Damage.NotKill})")}{(e.Dot?.Buff == null ? "" : $" buff(id={e.Dot.Buff.Id}@{e.Dot.Buff.Level} target={e.Dot.Buff.Target})")}");
         Console.WriteLine($"skills: {Effects(e.Skills)} tickSkills: {Effects(e.TickSkills)} recovery: {e.Recovery} shield: {e.Shield}");
         Console.WriteLine();
     }
@@ -378,5 +393,68 @@ void ProbeTickSkills(M2dReader xmlReader) {
         if (applied.Count > 0) {
             Console.WriteLine($"skill {s.Id} \"{s.Name}\" -> {string.Join(",", applied.Distinct())}");
         }
+    }
+}
+
+void ProbeEffectSource(M2dReader xmlReader) {
+    // reverse lookup: for each probe effect id, list every skill and every
+    // effect that references it (attack skills, level skills, skills,
+    // tick_skills, dot.buff, modify_overlap)
+    var skillMapper = new SkillMapper(xmlReader, language);
+    skillMapper.Process();
+    var effectMapper = new AdditionalEffectMapper(xmlReader);
+    effectMapper.Process();
+    var effects = effectMapper.Results.ToList();
+
+    string EffectName(int id, int level) {
+        var e = effects.FirstOrDefault(x => x.Id == id && x.Level == level);
+        if (e == null) return "?";
+        return $"dur={e.Property.DurationTick} int={e.Property.IntervalTick} max={e.Property.MaxCount} dot={(e.Dot?.Damage == null ? "none" : $"rate={e.Dot.Damage.Rate}")} skills={string.Join("+", (e.Skills ?? []).SelectMany(x => x.Skills).Select(k => $"{k.Id}@{k.Level}"))}";
+    }
+
+    foreach (int target in probeEffectIds) {
+        Console.WriteLine($"===== reverse lookup for effect {target} =====");
+
+        foreach (var s in skillMapper.Results) {
+            var refs = new List<string>();
+            foreach (var lv in s.Levels.Values) {
+                foreach (var effect in (lv.Skills ?? [])) {
+                    foreach (var sub in effect.Skills) {
+                        if (sub.Id == target) refs.Add($"levelSkills {sub.Id}@{sub.Level}");
+                    }
+                }
+                foreach (var motion in lv.Motions ?? []) {
+                    foreach (var attack in motion.Attacks ?? []) {
+                        foreach (var effect in (attack.Skills ?? []).Concat(attack.SkillsOnDamage ?? [])) {
+                            foreach (var sub in effect.Skills) {
+                                if (sub.Id == target) refs.Add($"attackSkills {sub.Id}@{sub.Level} splash={effect.Splash != null} onDmg={(attack.SkillsOnDamage ?? []).Contains(effect)}");
+                            }
+                        }
+                    }
+                }
+            }
+            if (refs.Count > 0) {
+                var jobs = string.Join(",", s.Levels.Values.First().Condition.JobCode.Select(j => (int) j));
+                Console.WriteLine($"  skill {s.Id} \"{s.Name}\" elem={s.Property.Element} jobs={jobs}: {string.Join(" | ", refs.Distinct())}");
+            }
+        }
+
+        foreach (var e in effects) {
+            var refs = new List<string>();
+            foreach (var effect in (e.Skills ?? []).Concat(e.TickSkills ?? [])) {
+                foreach (var sub in effect.Skills) {
+                    if (sub.Id == target) refs.Add($"skills {sub.Id}@{sub.Level}");
+                }
+            }
+            if (e.Dot?.Buff is { } dot && dot.Id == target) refs.Add($"dot.buff {dot.Id}@{dot.Level}");
+            foreach (var m in e.ModifyOverlapCount) {
+                if (m.Id == target) refs.Add($"modify_overlap -> {m.Id}:{m.OffsetCount}");
+            }
+            if (refs.Count > 0) {
+                Console.WriteLine($"  effect {e.Id}@{e.Level}: {string.Join(" | ", refs)}");
+            }
+        }
+        Console.WriteLine($"  >>> effect {target} itself: {EffectName(target, 1)}");
+        Console.WriteLine();
     }
 }

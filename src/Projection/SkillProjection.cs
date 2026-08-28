@@ -84,6 +84,7 @@ public static class SkillProjection {
                     splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
+                    effectDoc.Add(A("overlap_count"), (long) (effect.Condition?.OverlapCount ?? 0));
 
                     skills.Add(effectDoc);
                 }
@@ -105,6 +106,7 @@ public static class SkillProjection {
                     splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
+                    effectDoc.Add(A("overlap_count"), (long) (effect.Condition?.OverlapCount ?? 0));
 
                     skillsOnDamage.Add(effectDoc);
                 }
