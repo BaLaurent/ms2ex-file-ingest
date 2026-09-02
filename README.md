@@ -82,18 +82,26 @@ dotnet run --project src -- --dry-run ./ingest-dry-run
 
 ## Run with Docker (alternative)
 
-```bash
-docker compose build
+The compose file mounts the source into an SDK container — there is no image
+build step, so the container always runs the current checkout. Build
+artifacts (`obj/`, `bin/`) and the NuGet cache live in named volumes, keeping
+root-owned files out of the host tree.
 
+```bash
 # ingest everything into Redis
 docker compose run --rm ms2ex-file-ingest
 
 # force re-write even when source data is unchanged
 docker compose run --rm ms2ex-file-ingest --drop-data
 
-# inspect documents without touching Redis (writes ETF blobs to ./ingest-dry-run)
-docker compose run --rm ms2ex-file-ingest --dry-run
+# inspect documents without touching Redis
+# (with --dry-run, copy the blobs out of the container afterwards)
+docker compose run --rm ms2ex-file-ingest --dry-run /tmp/ingest-dry-run
+docker compose cp ms2ex-file-ingest:/tmp/ingest-dry-run ./ingest-dry-run
 ```
+
+All probe flags work the same way, e.g.
+`docker compose run --rm ms2ex-file-ingest --probe-skill 20000001`.
 
 Incremental behavior: each set carries a CRC32C checksum over its encoded
 documents (stored in the Redis hash `ingest:checksum`). Re-runs skip sets whose

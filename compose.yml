@@ -1,9 +1,13 @@
 services:
   ms2ex-file-ingest:
-    build: .
-    image: ms2ex-file-ingest
+    # the source is bind-mounted, so the container always runs the current
+    # checkout; obj/, bin/ and the NuGet cache live in named volumes to keep
+    # root-owned build artifacts out of the host tree
+    image: mcr.microsoft.com/dotnet/sdk:8.0
+    working_dir: /src
     depends_on:
       - redis
+    entrypoint: ["dotnet", "run", "--project", "/src", "--"]
     environment:
       MS2_DATA_FOLDER: /data/ms2
       LANGUAGE: ${LANGUAGE:-en}
@@ -11,8 +15,10 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     volumes:
-      # point this at your MapleStory 2 client folder (Xml.m2d, Server.m2d,
-      # Resource/Exported.m2d)
+      - ./src:/src
+      - ms2ex-ingest-obj:/src/obj
+      - ms2ex-ingest-bin:/src/bin
+      - ms2ex-ingest-nuget:/root/.nuget/packages
       - ${MS2_DATA_FOLDER:?set MS2_DATA_FOLDER in .env}:/data/ms2
 
   redis:
@@ -24,4 +30,7 @@ services:
       - redis-data:/data
 
 volumes:
+  ms2ex-ingest-obj:
+  ms2ex-ingest-bin:
+  ms2ex-ingest-nuget:
   redis-data:
