@@ -2,6 +2,8 @@ using Maple2.Tools;
 using Maple2.Tools.Extensions;
 using System.Diagnostics;
 using System.Globalization;
+using Maple2.File.Flat;
+using Maple2.File.Flat.maplestory2library;
 using Maple2.File.Ingest;
 using Maple2.File.Ingest.Etf;
 using Maple2.File.Ingest.Mapper;
@@ -26,6 +28,8 @@ bool probeTicks = false;
 bool probeEffects = false;
 bool probeSkill = false;
 bool probeSource = false;
+bool probeMap = false;
+int probeMapId = 0;
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 string? dryRunDir = null;
@@ -41,6 +45,10 @@ for (int i = 0; i < args.Length; i++) {
             break;
         case "--probe-ticks":
             probeTicks = true;
+            break;
+        case "--probe-map":
+            probeMap = true;
+            probeMapId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapIdValue) ? probeMapIdValue : 0;
             break;
         case "--probe-effects":
             probeEffects = true;
@@ -132,6 +140,11 @@ if (probeSkill) {
 
 if (probeSource) {
     ProbeEffectSource(xmlReader);
+    return;
+}
+
+if (probeMap) {
+    ProbeMap(xmlReader, exportedPath);
     return;
 }
 
@@ -394,6 +407,46 @@ void ProbeTickSkills(M2dReader xmlReader) {
             Console.WriteLine($"skill {s.Id} \"{s.Name}\" -> {string.Join(",", applied.Distinct())}");
         }
     }
+}
+
+// Dumps every raw SpawnPointNPC entity of a map's xblock so the NpcList
+// filtering done by MapEntityMapper can be audited against source data.
+void ProbeMap(M2dReader xmlReader, string exportedPath) {
+    var mapMapper = new MapMapper(xmlReader, language);
+    mapMapper.Process();
+    MapMetadata? meta = mapMapper.Results.FirstOrDefault(m => m.Id == probeMapId);
+    if (meta == null) {
+        Console.WriteLine($"map {probeMapId} not found");
+        return;
+    }
+    Console.WriteLine($"map {probeMapId} -> xblock {meta.XBlock}");
+
+    var npcMapper = new NpcMapper(xmlReader, language);
+    npcMapper.Process();
+    Console.WriteLine($"npc metadata loaded: {NpcMapper.NpcMetadataById.Count}");
+
+    using var exportedReader = new M2dReader(exportedPath);
+    var index = new FlatTypeIndex(exportedReader);
+    var parser = new XBlockParser(exportedReader, index);
+    parser.ParseMap(meta.XBlock, entities => {
+        foreach (IMapEntity entity in entities) {
+            if (entity is not ISpawnPointNPC sp) continue;
+            Console.WriteLine(
+                $"SpawnPointNPC entity={entity.EntityId} spid={sp.SpawnPointID} npcCount={sp.NpcCount}"
+                + $" regen={sp.RegenCheckTime} onFieldCreate={sp.IsSpawnOnFieldCreate} team={sp.TeamID}"
+                + $" pos={sp.Position} rot={sp.Rotation}");
+            foreach ((string npcKey, string countValue) in sp.NpcList) {
+                bool idParsed = int.TryParse(npcKey, out int npcId);
+                bool known = idParsed && NpcMapper.NpcMetadataById.ContainsKey(npcId);
+                bool countParsed = int.TryParse(countValue, out int count);
+                int effectiveCount = !countParsed ? 1 : (npcId == count ? 1 : count);
+                string verdict = !idParsed ? "DROP:key-not-int"
+                    : !known ? "DROP:no-npc-metadata"
+                    : $"keep count={effectiveCount}" + (countParsed && npcId == count ? " (count==id forced to 1)" : "");
+                Console.WriteLine($"    npc={npcKey} count={countValue} metaKnown={known} -> {verdict}");
+            }
+        }
+    });
 }
 
 void ProbeEffectSource(M2dReader xmlReader) {

@@ -16,10 +16,20 @@ public static class MapProjection {
         doc.Add(A("name"), map.Name ?? string.Empty);
         doc.Add(A("x_block"), map.XBlock);
 
-        // drop groups gate on these (map type + continent conditions)
+        // drop groups gate on these (map type + continent conditions); the
+        // revival fields drive the death/respawn flow
         var property = new EtfMap();
         property.Add(A("type"), (long) map.Property.Type);
         property.Add(A("continent"), (long) map.Property.Continent);
+        property.Add(A("revival_return_id"), (long) map.Property.RevivalReturnId);
+        property.Add(A("enter_return_id"), (long) map.Property.EnterReturnId);
+        property.Add(A("auto_revival_type"), (long) map.Property.AutoRevivalType);
+        property.Add(A("auto_revival_time"), (long) map.Property.AutoRevivalTime);
+        property.Add(A("infinite_meret_revival"), map.Property.InfiniteMeretRevival);
+        property.Add(A("no_revival_here"), map.Property.NoRevivalHere);
+        property.Add(A("revive_full_hp"), map.Property.ReviveFullHp);
+        property.Add(A("death_penalty"), map.Property.DeathPenalty);
+        property.Add(A("only_dark_tomb"), map.Property.OnlyDarkTomb);
         doc.Add(A("property"), property);
 
         var boundings = new List<object?>();
