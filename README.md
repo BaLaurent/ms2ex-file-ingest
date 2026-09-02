@@ -9,24 +9,80 @@ replacing the old pipeline (`Maple2.File.Ingest` → MySQL → ms2ex-file → Re
 client files (m2d) → ms2ex-file-ingest → Redis → ms2ex
 ```
 
-No .NET SDK, MySQL, or other dependencies are needed on the host; everything
-runs in Docker.
-
 ## Requirements
 
-- Docker
+- .NET SDK 8.0 (see below), or Docker if you prefer to run in a container
+- a running Redis on `localhost:6379` (any instance works; the Docker setup
+  below ships one)
 - MapleStory 2 client data folder containing:
   - `Xml.m2d`
   - `Server.m2d` ([download](https://github.com/Zintixx/MapleStory2-XML/releases/latest))
   - `Resource/Exported.m2d` (from the game client; a flat copy next to the
-    other files also works)
+    other files also works — only needed for map ingestion)
 
-## Usage
+## Install .NET
+
+The repo pins the SDK in `.tool-versions` (8.0.424).
+
+With [mise](https://mise.jdx.dev/):
+
+```bash
+mise install        # from the repo root, picks up .tool-versions
+```
+
+With [asdf](https://asdf-vm.com/):
+
+```bash
+asdf plugin add dotnet
+asdf install
+```
+
+Verify with `dotnet --version` (mise/asdf activate it per-directory).
+
+## Run the ingest
 
 ```bash
 cp .env.example .env
 # edit MS2_DATA_FOLDER to point at your client folder
 
+dotnet run --project src
+```
+
+The tool reads `.env` from the repo root; Redis defaults to `localhost:6379`
+(the Docker setup below publishes the same port, so both run environments
+target the same database).
+
+Force a full re-write even when source data is unchanged:
+
+```bash
+dotnet run --project src -- --drop-data
+```
+
+### Probes
+
+Inspect raw client data without touching Redis:
+
+```bash
+dotnet run --project src -- --probe-skill <id,id>   # levels/motions/attacks per skill
+dotnet run --project src -- --probe-effects <id,id> # additional-effect documents
+dotnet run --project src -- --probe-source <id>     # reverse lookup: what references an effect
+dotnet run --project src -- --probe-ticks           # skills whose effects tick
+dotnet run --project src -- --probe-map <id>        # raw SpawnPointNPC entities of a map
+```
+
+(`--probe-map` needs `Resource/Exported.m2d`.)
+
+### Dry run
+
+Write the encoded ETF blobs to a local directory instead of Redis:
+
+```bash
+dotnet run --project src -- --dry-run ./ingest-dry-run
+```
+
+## Run with Docker (alternative)
+
+```bash
 docker compose build
 
 # ingest everything into Redis
@@ -53,6 +109,9 @@ source data is unchanged.
 | `REDIS_PORT`      | `6379`      | Redis port                           |
 | `REDIS_PASSWORD`  |             | Redis password                       |
 
+On host runs these come from `.env` in the repo root; in Docker, compose
+provides them.
+
 ## What gets ingested
 
 Only metadata actually consumed by ms2ex:
@@ -61,9 +120,9 @@ Only metadata actually consumed by ms2ex:
 |----------------------|----------------|-------------------------------------------------|
 | `item:<id>`          | ~35k           | slots, limits, options, functions, box contents |
 | `npc:<id>`           | ~7.5k          | basic/class/level, model, stats                 |
-| `skill:<id>`         | ~10k           | properties + per-level data                     |
+| `skill:<id>`         | ~10k           | properties, per-level data, motion properties   |
 | `additional-effect:` | ~14.5k         | buff properties, shield, status values          |
-| `table:<filename>`   | 7              | job.xml, itemoption\*.xml, nametagsymbol.xml, magicpath.xml |
+| `table:<filename>`   | 13             | userstat, job, exp, itemoption\*, magicpath, drop tables, chatemoticon, nametagsymbol, server.constants |
 | `map:<id>`           | ~1.2k          | boundings, spawns, portals (merged xblock data) |
 
 Values are ETF-encoded terms with atom keys, decoded by ms2ex at boot via
@@ -75,7 +134,13 @@ Values are ETF-encoded terms with atom keys, decoded by ms2ex at boot via
 
 ## Development
 
-Build and test locally (no host .NET needed):
+Run the tests on the host:
+
+```bash
+dotnet test tests/ms2ex-file-ingest.Tests.csproj
+```
+
+or without a host .NET SDK:
 
 ```bash
 docker run --rm -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:8.0 \
