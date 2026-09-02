@@ -15,7 +15,7 @@ public partial class FileSink : IMetadataSink {
 
     public Task<bool> IsUnchangedAsync(string set, uint checksum) => Task.FromResult(false);
 
-    public async Task WriteAsync(string set, IEnumerable<KeyValuePair<string, byte[]>> entries, uint checksum) {
+    public Task WriteAsync(string set, IEnumerable<KeyValuePair<string, byte[]>> entries, uint checksum) {
         string setDir = Path.Combine(root, set);
         Directory.CreateDirectory(setDir);
 
@@ -23,6 +23,8 @@ public partial class FileSink : IMetadataSink {
             string path = Path.Combine(setDir, $"{Sanitize(id)}.etf");
             IOFile.WriteAllBytes(path, value);
         }
+
+        return Task.CompletedTask;
     }
 
     public Task DropSetAsync(string set) {
