@@ -37,6 +37,7 @@ public static class MapProjection {
         var npcSpawns = new List<object?>();
         var mobSpawns = new List<object?>();
         var portals = new List<object?>();
+        var interactObjects = new List<object?>();
         var regionSpawns = new Dictionary<int, Ms2RegionSpawn>();
 
         foreach (MapEntity entity in entities) {
@@ -72,6 +73,21 @@ public static class MapProjection {
                     portalDoc.Add(A("rotation"), Vec(portal.Rotation));
                     portals.Add(portalDoc);
                     break;
+                case Ms2InteractActor interactActor:
+                    interactObjects.Add(InteractDoc(entity.Guid, "gathering", interactActor));
+                    break;
+                case Ms2InteractDisplay interactDisplay:
+                    interactObjects.Add(InteractDoc(entity.Guid, "display", interactDisplay));
+                    break;
+                case Ms2InteractMesh interactMesh:
+                    interactObjects.Add(InteractDoc(entity.Guid, "mesh", interactMesh));
+                    break;
+                case Ms2SimpleUiObject simpleUiObject:
+                    interactObjects.Add(InteractDoc(entity.Guid, "ui", simpleUiObject));
+                    break;
+                case Ms2Telescope telescope:
+                    interactObjects.Add(InteractDoc(entity.Guid, "telescope", telescope));
+                    break;
             }
         }
 
@@ -106,7 +122,18 @@ public static class MapProjection {
         doc.Add(A("npc_spawns"), npcSpawns);
         doc.Add(A("mob_spawns"), mobSpawns);
         doc.Add(A("portals"), portals);
+        doc.Add(A("interact_objects"), interactObjects);
 
+        return doc;
+    }
+
+    private static EtfMap InteractDoc(Guid guid, string type, InteractObject interact) {
+        var doc = new EtfMap();
+        doc.Add(A("uuid"), guid.ToString("N"));
+        doc.Add(A("id"), (long) interact.InteractId);
+        doc.Add(A("type"), A(type));
+        doc.Add(A("position"), Vec(interact.Position));
+        doc.Add(A("rotation"), Vec(interact.Rotation));
         return doc;
     }
 

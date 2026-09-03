@@ -16,6 +16,7 @@ public static class TableProjection {
     // exp files parsed into one record); we store a single document per table
     internal static readonly Dictionary<string, string> NameOverrides = new() {
         [TableNames.EXP] = "exp.xml",
+        [TableNames.INTERACT_OBJECT] = "interactobject.xml",
     };
 
     public static EtfMap? Project(TableMetadata metadata) {
@@ -28,6 +29,7 @@ public static class TableProjection {
             MagicPathTable magicPath => Wrap(ProjectMagicPath(magicPath)),
             ChatStickerTable chatSticker => Wrap(ProjectChatSticker(chatSticker)),
             ExpTable exp => Wrap(ProjectExp(exp)),
+            InteractObjectTable interactObject => Wrap(ProjectInteractObject(interactObject)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -213,6 +215,38 @@ public static class TableProjection {
         var table = new EtfMap();
         table.Add(A("entries"), entries);
         return table;
+    }
+
+    // drop tables, additional effects and mob spawns on interact are not
+    // consumed by ms2ex yet
+    private static EtfMap ProjectInteractObject(InteractObjectTable table) {
+        var entries = new EtfMap();
+        foreach ((int id, InteractObjectMetadata entry) in table.Entries) {
+            var doc = new EtfMap();
+            doc.Add(A("type"), A(ToSnake(entry.Type.ToString())));
+            doc.Add(A("react_count"), (long) entry.ReactCount);
+            doc.Add(A("target_portal_id"), (long) entry.TargetPortalId);
+
+            var item = new EtfMap();
+            item.Add(A("id"), (long) entry.Item.Id);
+            item.Add(A("amount"), (long) entry.Item.Amount);
+            item.Add(A("rarity"), (long) entry.Item.Rarity);
+            item.Add(A("check_amount"), (long) entry.Item.CheckAmount);
+            item.Add(A("recipe_id"), (long) entry.Item.RecipeId);
+            doc.Add(A("item"), item);
+
+            var time = new EtfMap();
+            time.Add(A("reset"), (long) entry.Time.Reset);
+            time.Add(A("react"), (long) entry.Time.React);
+            time.Add(A("hide"), (long) entry.Time.Hide);
+            doc.Add(A("time"), time);
+
+            entries.Add((long) id, doc);
+        }
+
+        var interact = new EtfMap();
+        interact.Add(A("entries"), entries);
+        return interact;
     }
 
     private static EtfMap ProjectExp(ExpTable exp) {

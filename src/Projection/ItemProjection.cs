@@ -29,6 +29,9 @@ public static class ItemProjection {
         // job filtering in helpers/item_box.ex
         doc.Add(A("jobs"), List(item.Limit.JobLimits, job => (long) job));
 
+        // ms2ex inventory stacking reads a top-level stack_limit
+        doc.Add(A("stack_limit"), (long) item.Property.SlotMax);
+
         var property = new EtfMap();
         property.Add(A("type"), (long) item.Property.Type);
         property.Add(A("subtype"), (long) item.Property.SubType);
@@ -37,8 +40,6 @@ public static class ItemProjection {
         property.Add(A("ride"), (long) item.Property.Ride);
         property.Add(A("gear_score"), (long) item.Property.GearScore);
         property.Add(A("tradable_count"), (long) item.Property.TradableCount);
-        // ms2ex inventory stacking reads stack_limit
-        property.Add(A("stack_limit"), (long) item.Property.SlotMax);
         doc.Add(A("property"), property);
 
         var option = new EtfMap();
