@@ -30,6 +30,7 @@ public static class TableProjection {
             ChatStickerTable chatSticker => Wrap(ProjectChatSticker(chatSticker)),
             ExpTable exp => Wrap(ProjectExp(exp)),
             InteractObjectTable interactObject => Wrap(ProjectInteractObject(interactObject)),
+            FieldMissionTable fieldMission => Wrap(ProjectFieldMission(fieldMission)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -268,6 +269,29 @@ public static class TableProjection {
         var table = new EtfMap();
         table.Add(A("exp_base"), expBase);
         table.Add(A("next_exp"), nextExp);
+        return table;
+    }
+
+    private static EtfMap ProjectFieldMission(FieldMissionTable fieldMission) {
+        var entries = new EtfMap();
+        foreach ((int id, FieldMissionTable.Entry entry) in fieldMission.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("mission_count"), (long) entry.MissionCount);
+            entryDoc.Add(A("stat_points"), (long) entry.StatPoints);
+
+            if (entry.Item is not null) {
+                var item = new EtfMap();
+                item.Add(A("id"), (long) entry.Item.ItemId);
+                item.Add(A("rarity"), (long) entry.Item.Rarity);
+                item.Add(A("amount"), (long) entry.Item.Amount);
+                entryDoc.Add(A("item"), item);
+            }
+
+            entries.Add(id.ToString(), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
         return table;
     }
 

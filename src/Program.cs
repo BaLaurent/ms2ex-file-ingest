@@ -241,6 +241,18 @@ await WriteSet("script", () => {
         new KeyValuePair<string, byte[]>($"{script.Id}", EtfWriter.Encode(ScriptProjection.Project(script))));
 });
 
+await WriteSet("achievement", () => {
+    var mapper = new AchievementMapper(xmlReader);
+    mapper.Process();
+
+    var docs = mapper.Results
+        .Select(achievement => new KeyValuePair<string, byte[]>($"{achievement.Id}", EtfWriter.Encode(AchievementProjection.Project(achievement))))
+        .ToList();
+
+    docs.Add(new KeyValuePair<string, byte[]>("index", EtfWriter.Encode(AchievementProjection.Index(mapper.Results))));
+    return docs;
+});
+
 if (hasExported) {
     await IngestMaps();
 } else {
