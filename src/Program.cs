@@ -222,6 +222,25 @@ await WriteSet("additional-effect", () => {
     });
 });
 
+await WriteSet("quest", () => {
+    var mapper = new QuestMapper(xmlReader, language);
+    mapper.Process();
+
+    var docs = mapper.Results
+        .Select(quest => new KeyValuePair<string, byte[]>($"{quest.Id}", EtfWriter.Encode(QuestProjection.Project(quest))))
+        .ToList();
+
+    docs.Add(new KeyValuePair<string, byte[]>("index", EtfWriter.Encode(QuestProjection.Index(mapper.Results))));
+    return docs;
+});
+
+await WriteSet("script", () => {
+    var mapper = new ScriptMapper(xmlReader, language);
+    mapper.Process();
+    return mapper.Results.Select(script =>
+        new KeyValuePair<string, byte[]>($"{script.Id}", EtfWriter.Encode(ScriptProjection.Project(script))));
+});
+
 if (hasExported) {
     await IngestMaps();
 } else {

@@ -37,6 +37,8 @@ public static class ItemProjection {
         property.Add(A("ride"), (long) item.Property.Ride);
         property.Add(A("gear_score"), (long) item.Property.GearScore);
         property.Add(A("tradable_count"), (long) item.Property.TradableCount);
+        // ms2ex inventory stacking reads stack_limit
+        property.Add(A("stack_limit"), (long) item.Property.SlotMax);
         doc.Add(A("property"), property);
 
         var option = new EtfMap();

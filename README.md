@@ -130,6 +130,8 @@ Only metadata actually consumed by ms2ex:
 | `npc:<id>`           | ~7.5k          | basic/class/level, model, stats                 |
 | `skill:<id>`         | ~10k           | properties, per-level data, motion properties   |
 | `additional-effect:` | ~14.5k         | buff properties, shield, status values          |
+| `quest:<id>`         | ~3k + index    | quest metadata, rewards, conditions, quest index |
+| `script:<id>`        | ~3.5k          | npc/quest talk scripts: states, contents, buttons |
 | `table:<filename>`   | 13             | userstat, job, exp, itemoption\*, magicpath, drop tables, chatemoticon, nametagsymbol, server.constants |
 | `map:<id>`           | ~1.2k          | boundings, spawns, portals (merged xblock data) |
 
