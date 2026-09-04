@@ -34,6 +34,8 @@ public static class TableProjection {
             InstrumentTable instrument => Wrap(ProjectInstrument(instrument)),
             SmartPushTable smartPush => Wrap(ProjectSmartPush(smartPush)),
             AutoActionTable autoAction => Wrap(ProjectAutoAction(autoAction)),
+            UgcDesignTable ugcDesign => Wrap(ProjectUgcDesign(ugcDesign)),
+            BannerTable banner => Wrap(ProjectBanner(banner)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -330,6 +332,38 @@ public static class TableProjection {
             }
 
             entries.Add(content, packageDocs);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectUgcDesign(UgcDesignTable ugcDesign) {
+        var entries = new EtfMap();
+        foreach ((int id, UgcDesignTable.Entry entry) in ugcDesign.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("item_rarity"), (long) entry.ItemRarity);
+            entryDoc.Add(A("currency_type"), (long) entry.CurrencyType);
+            entryDoc.Add(A("create_price"), entry.CreatePrice);
+            entryDoc.Add(A("market_min_price"), entry.MarketMinPrice);
+            entryDoc.Add(A("market_max_price"), entry.MarketMaxPrice);
+            entries.Add(id.ToString(), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectBanner(BannerTable banner) {
+        var entries = new EtfMap();
+        foreach (BannerTable.Entry entry in banner.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("id"), entry.Id);
+            entryDoc.Add(A("map_id"), (long) entry.MapId);
+            entryDoc.Add(A("prices"), List(entry.Price, price => (object?) price));
+            entries.Add(entry.Id.ToString(), entryDoc);
         }
 
         var table = new EtfMap();
