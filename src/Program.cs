@@ -10,6 +10,7 @@ using Maple2.File.Ingest.Mapper;
 using Maple2.File.Ingest.Projection;
 using Maple2.File.Ingest.Sink;
 using Maple2.File.IO;
+using Maple2.File.IO.Crypto.Common;
 using Maple2.File.Parser.Flat;
 using Maple2.File.Parser.MapXBlock;
 using Maple2.File.Parser.Tools;
@@ -29,7 +30,9 @@ bool probeEffects = false;
 bool probeSkill = false;
 bool probeSource = false;
 bool probeMap = false;
+bool probeTrigger = false;
 int probeMapId = 0;
+string probeTriggerFolder = "";
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 string? dryRunDir = null;
@@ -49,6 +52,10 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-map":
             probeMap = true;
             probeMapId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapIdValue) ? probeMapIdValue : 0;
+            break;
+        case "--probe-trigger":
+            probeTrigger = true;
+            probeTriggerFolder = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
             break;
         case "--probe-effects":
             probeEffects = true;
@@ -145,6 +152,11 @@ if (probeSource) {
 
 if (probeMap) {
     ProbeMap(xmlReader, exportedPath);
+    return;
+}
+
+if (probeTrigger) {
+    ProbeTrigger(xmlReader, probeTriggerFolder);
     return;
 }
 
@@ -259,6 +271,10 @@ if (hasExported) {
     Console.WriteLine("Skipping map ingestion (no Exported.m2d).".ColorYellow());
 }
 
+await WriteSet("trigger", () =>
+    TriggerScriptExtractor.Extract(xmlReader)
+        .Select(pair => new KeyValuePair<string, byte[]>(pair.Key, EtfWriter.Encode(pair.Value))));
+
 Console.WriteLine("Done!".ColorGreen());
 sink.Dispose();
 
@@ -294,11 +310,17 @@ async Task IngestMaps() {
         }
     }
 
+    // monster gates come from the trigger scripts keyed by xblock
+    var gatesByXBlock = mapsByXBlock.Keys.ToDictionary(
+        xBlock => xBlock,
+        xBlock => MobGateExtractor.Extract(xmlReader, xBlock));
+
     await WriteSet("map", () => mapsByXBlock.Select(pair => {
         entitiesByXBlock.TryGetValue(pair.Key, out List<MapEntity>? entities);
+        gatesByXBlock.TryGetValue(pair.Key, out Dictionary<int, (HashSet<int> Meshes, int? GuideEvent)>? gates);
         return new KeyValuePair<string, byte[]>(
             $"{pair.Value.Id}",
-            EtfWriter.Encode(MapProjection.Project(pair.Value, entities ?? new List<MapEntity>(), npcsByTag)));
+            EtfWriter.Encode(MapProjection.Project(pair.Value, entities ?? new List<MapEntity>(), npcsByTag, gates)));
     }));
 }
 
@@ -442,6 +464,21 @@ void ProbeTickSkills(M2dReader xmlReader) {
         if (applied.Count > 0) {
             Console.WriteLine($"skill {s.Id} \"{s.Name}\" -> {string.Join(",", applied.Distinct())}");
         }
+    }
+}
+
+// Dumps the raw trigger-script XMLs under trigger/<folder>/ so map trigger
+// behavior can be inspected without a full ingest.
+void ProbeTrigger(M2dReader xmlReader, string folder) {
+    if (string.IsNullOrEmpty(folder)) {
+        Console.WriteLine("usage: --probe-trigger <folder>  (the xblock name, e.g. 52000065_qd)");
+        return;
+    }
+
+    IEnumerable<PackFileEntry> files = xmlReader.Files.Where(file => file.Name.StartsWith($"trigger/{folder}/"));
+    foreach (PackFileEntry file in files) {
+        Console.WriteLine($"===== {file.Name} =====");
+        Console.WriteLine(xmlReader.GetString(file));
     }
 }
 

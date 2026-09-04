@@ -10,7 +10,7 @@ namespace Maple2.File.Ingest.Projection;
 /// `map:<id>` document, as consumed by Ms2ex.Storage.Maps.
 /// </summary>
 public static class MapProjection {
-    public static EtfMap Project(MapMetadata map, IList<MapEntity> entities, Dictionary<string, List<int>>? npcsByTag = null) {
+    public static EtfMap Project(MapMetadata map, IList<MapEntity> entities, Dictionary<string, List<int>>? npcsByTag = null, Dictionary<int, (HashSet<int> Meshes, int? GuideEvent)>? mobGates = null) {
         var doc = new EtfMap();
         doc.Add(A("id"), (long) map.Id);
         doc.Add(A("name"), map.Name ?? string.Empty);
@@ -38,6 +38,8 @@ public static class MapProjection {
         var mobSpawns = new List<object?>();
         var portals = new List<object?>();
         var interactObjects = new List<object?>();
+        var triggerMeshes = new List<object?>();
+        var triggerBoxes = new List<object?>();
         var regionSpawns = new Dictionary<int, Ms2RegionSpawn>();
 
         foreach (MapEntity entity in entities) {
@@ -88,6 +90,21 @@ public static class MapProjection {
                 case Ms2Telescope telescope:
                     interactObjects.Add(InteractDoc(entity.Guid, "telescope", telescope));
                     break;
+                case Ms2TriggerMesh mesh:
+                    var meshDoc = new EtfMap();
+                    meshDoc.Add(A("id"), (long) mesh.TriggerId);
+                    meshDoc.Add(A("visible"), mesh.Visible);
+                    meshDoc.Add(A("minimap_invisible"), mesh.MinimapInvisible);
+                    meshDoc.Add(A("scale"), mesh.Scale);
+                    triggerMeshes.Add(meshDoc);
+                    break;
+                case Ms2TriggerBox box:
+                    var boxDoc = new EtfMap();
+                    boxDoc.Add(A("id"), (long) box.TriggerId);
+                    boxDoc.Add(A("position"), VecF(box.Position));
+                    boxDoc.Add(A("dimensions"), VecF(box.Dimensions));
+                    triggerBoxes.Add(boxDoc);
+                    break;
             }
         }
 
@@ -117,14 +134,55 @@ public static class MapProjection {
             mobSpawns.Add(mobDoc);
         }
 
+        var meshesById = new Dictionary<int, Ms2TriggerMesh>();
+        foreach (MapEntity entity in entities) {
+            if (entity.Block is Ms2TriggerMesh mesh) meshesById[mesh.TriggerId] = mesh;
+        }
+
         doc.Add(A("boundings"), boundings);
         doc.Add(A("pc_spawns"), pcSpawns);
         doc.Add(A("npc_spawns"), npcSpawns);
         doc.Add(A("mob_spawns"), mobSpawns);
         doc.Add(A("portals"), portals);
         doc.Add(A("interact_objects"), interactObjects);
+        doc.Add(A("trigger_meshes"), triggerMeshes);
+        doc.Add(A("trigger_boxes"), triggerBoxes);
+        doc.Add(A("mob_gates"), MobGates(mobGates, meshesById));
 
         return doc;
+    }
+
+    // A gate hides its meshes when the spawn point's mobs are all dead; the
+    // mesh doc carries the fields the trigger-mesh update packet needs.
+    private static List<object?> MobGates(Dictionary<int, (HashSet<int> Meshes, int? GuideEvent)>? gates, Dictionary<int, Ms2TriggerMesh> meshesById) {
+        var docs = new List<object?>();
+        if (gates == null) return docs;
+
+        foreach ((int spawnPointId, (HashSet<int> meshIds, int? guideEvent)) in gates) {
+            var meshes = new List<object?>();
+            foreach (int meshId in meshIds.OrderBy(id => id)) {
+                // meshes without xblock metadata have no state to update
+                if (!meshesById.TryGetValue(meshId, out Ms2TriggerMesh? mesh)) continue;
+
+                var meshDoc = new EtfMap();
+                meshDoc.Add(A("id"), (long) mesh.TriggerId);
+                meshDoc.Add(A("minimap_invisible"), mesh.MinimapInvisible);
+                meshDoc.Add(A("scale"), mesh.Scale);
+                meshes.Add(meshDoc);
+            }
+
+            if (meshes.Count == 0) continue;
+
+            var gateDoc = new EtfMap();
+            gateDoc.Add(A("spawn_point_id"), (long) spawnPointId);
+            gateDoc.Add(A("meshes"), meshes);
+            if (guideEvent.HasValue) {
+                gateDoc.Add(A("guide_event"), (long) guideEvent.Value);
+            }
+            docs.Add(gateDoc);
+        }
+
+        return docs;
     }
 
     private static EtfMap InteractDoc(Guid guid, string type, InteractObject interact) {
@@ -181,6 +239,8 @@ public static class MapProjection {
             mobDoc.Add(A("population"), (long) mobs.Count);
             mobDoc.Add(A("position"), Vec(spawn.Position));
             mobDoc.Add(A("rotation"), Vec(spawn.Rotation));
+            // trigger scripts reference spawn points by this id (mob gates)
+            mobDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
             mobSpawns.Add(mobDoc);
         }
     }

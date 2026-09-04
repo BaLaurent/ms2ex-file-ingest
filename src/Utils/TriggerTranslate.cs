@@ -1,8 +1,13 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text;
 
 namespace Maple2.File.Ingest.Utils;
 
+/// <summary>
+/// Translates the client's localized trigger function names (Korean in the
+/// shipped data) to their English canonical names, and normalizes naming
+/// conventions. Mirrors the client's own function catalog.
+/// </summary>
 public static class TriggerTranslate {
     public static readonly Dictionary<string, string> ActionLookup = new() {
         {"대화를설정한다", "Set Dialogue"},
@@ -59,7 +64,7 @@ public static class TriggerTranslate {
         {"여러명의유저를감지했으면", "Count Users"},
         {"오브젝트가반응했으면", "Object Interacted"},
         {"유저를감지했으면", "User Detected"},
-        {"PVP존이종료했으면", "PVP Zone Ended"},
+        {"PVP존이종료했으면", "Pvp Zone Ended"},
         {"퀘스트유저를감지하면", "Quest User Detected"},
     };
 
@@ -84,14 +89,12 @@ public static class TriggerTranslate {
         return textInfo.ToTitleCase(sb.ToString().ToLower()).Replace(" ", "");
     }
 
-    public static string ToCamelName(string text) {
-        string pascal = ToPascalCase(text);
-        return pascal[..1].ToLower() + pascal[1..];
-    }
-
     public static string ToSnakeCase(string text) {
         if (text == null) {
             throw new ArgumentNullException(nameof(text));
+        }
+        if (text.Length == 0) {
+            return text;
         }
         text = text.Replace(" ", "");
         text = text.Replace("NPC", "Npc")
@@ -107,14 +110,14 @@ public static class TriggerTranslate {
         var sb = new StringBuilder();
         sb.Append(char.ToLowerInvariant(text[0]));
         for (int i = 1; i < text.Length; ++i) {
-            char c = text[i];
-            if (char.IsUpper(c)) {
+            if (char.IsUpper(text[i])) {
                 sb.Append('_');
-                sb.Append(char.ToLowerInvariant(c));
+                sb.Append(char.ToLowerInvariant(text[i]));
             } else {
-                sb.Append(c);
+                sb.Append(text[i]);
             }
         }
+
         return sb.ToString();
     }
 
