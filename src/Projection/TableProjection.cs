@@ -44,6 +44,33 @@ public static class TableProjection {
         return doc;
     }
 
+    private static EtfMap ProjectTutorial(JobTable.Tutorial tutorial) {
+        var doc = new EtfMap();
+        doc.Add(A("start_field"), (long) tutorial.StartField);
+        doc.Add(A("skip_field"), (long) tutorial.SkipField);
+        doc.Add(A("skip_item"), (long) tutorial.SkipItem);
+        doc.Add(A("open_maps"), List(tutorial.OpenMaps, map => (long) map));
+        doc.Add(A("open_taxis"), List(tutorial.OpenTaxis, taxi => (long) taxi));
+
+        doc.Add(A("start_items"), List(tutorial.StartItem, item => {
+            var itemDoc = new EtfMap();
+            itemDoc.Add(A("id"), (long) item.Id);
+            itemDoc.Add(A("rarity"), (long) item.Rarity);
+            itemDoc.Add(A("count"), (long) item.Count);
+            return (object?) itemDoc;
+        }));
+
+        doc.Add(A("rewards"), List(tutorial.Reward, item => {
+            var itemDoc = new EtfMap();
+            itemDoc.Add(A("id"), (long) item.Id);
+            itemDoc.Add(A("rarity"), (long) item.Rarity);
+            itemDoc.Add(A("count"), (long) item.Count);
+            return (object?) itemDoc;
+        }));
+
+        return doc;
+    }
+
     private static EtfMap ProjectJob(JobTable job) {
         var entries = new EtfMap();
         foreach ((JobCode code, JobTable.Entry entry) in job.Entries) {
@@ -60,6 +87,7 @@ public static class TableProjection {
             var jobDoc = new EtfMap();
             jobDoc.Add(A("skills"), skills);
             jobDoc.Add(A("base_skills"), List(entry.BaseSkills, s => (long) s));
+            jobDoc.Add(A("tutorial"), ProjectTutorial(entry.Tutorial));
             entries.Add((long) code, jobDoc);
         }
 
