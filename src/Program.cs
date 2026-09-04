@@ -271,6 +271,10 @@ if (hasExported) {
     Console.WriteLine("Skipping map ingestion (no Exported.m2d).".ColorYellow());
 }
 
+await WriteSet("trigger", () =>
+    TriggerScriptExtractor.Extract(xmlReader)
+        .Select(pair => new KeyValuePair<string, byte[]>(pair.Key, EtfWriter.Encode(pair.Value))));
+
 Console.WriteLine("Done!".ColorGreen());
 sink.Dispose();
 

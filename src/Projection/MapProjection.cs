@@ -38,6 +38,8 @@ public static class MapProjection {
         var mobSpawns = new List<object?>();
         var portals = new List<object?>();
         var interactObjects = new List<object?>();
+        var triggerMeshes = new List<object?>();
+        var triggerBoxes = new List<object?>();
         var regionSpawns = new Dictionary<int, Ms2RegionSpawn>();
 
         foreach (MapEntity entity in entities) {
@@ -88,6 +90,21 @@ public static class MapProjection {
                 case Ms2Telescope telescope:
                     interactObjects.Add(InteractDoc(entity.Guid, "telescope", telescope));
                     break;
+                case Ms2TriggerMesh mesh:
+                    var meshDoc = new EtfMap();
+                    meshDoc.Add(A("id"), (long) mesh.TriggerId);
+                    meshDoc.Add(A("visible"), mesh.Visible);
+                    meshDoc.Add(A("minimap_invisible"), mesh.MinimapInvisible);
+                    meshDoc.Add(A("scale"), mesh.Scale);
+                    triggerMeshes.Add(meshDoc);
+                    break;
+                case Ms2TriggerBox box:
+                    var boxDoc = new EtfMap();
+                    boxDoc.Add(A("id"), (long) box.TriggerId);
+                    boxDoc.Add(A("position"), VecF(box.Position));
+                    boxDoc.Add(A("dimensions"), VecF(box.Dimensions));
+                    triggerBoxes.Add(boxDoc);
+                    break;
             }
         }
 
@@ -128,6 +145,8 @@ public static class MapProjection {
         doc.Add(A("mob_spawns"), mobSpawns);
         doc.Add(A("portals"), portals);
         doc.Add(A("interact_objects"), interactObjects);
+        doc.Add(A("trigger_meshes"), triggerMeshes);
+        doc.Add(A("trigger_boxes"), triggerBoxes);
         doc.Add(A("mob_gates"), MobGates(mobGates, meshesById));
 
         return doc;
