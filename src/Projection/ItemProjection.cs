@@ -61,6 +61,18 @@ public static class ItemProjection {
             { A("level"), (long) effect.Level },
         }));
 
+        if (item.Music is not null) {
+            var music = new EtfMap();
+            music.Add(A("play_count"), (long) item.Music.PlayCount);
+            music.Add(A("mastery_value"), (long) item.Music.MasteryValue);
+            music.Add(A("mastery_value_max"), (long) item.Music.MasteryValueMax);
+            music.Add(A("is_custom_note"), item.Music.IsCustomNote);
+            music.Add(A("note_length_max"), (long) item.Music.NoteLengthMax);
+            music.Add(A("file_name"), item.Music.FileName ?? string.Empty);
+            music.Add(A("play_time"), (long) item.Music.PlayTime);
+            doc.Add(A("music"), music);
+        }
+
         doc.Add(A("content"), BuildContent(item, individualDrop));
 
         bool dismantable = breakTable != null && breakTable.Entries.ContainsKey(item.Id);

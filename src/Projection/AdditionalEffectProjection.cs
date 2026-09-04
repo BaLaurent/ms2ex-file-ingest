@@ -23,6 +23,8 @@ public static class AdditionalEffectProjection {
         property.Add(A("type"), (long) effect.Property.Type);
         property.Add(A("category"), (long) effect.Property.Category);
         property.Add(A("stun"), (long) effect.Property.Stun);
+        property.Add(A("remove_on_logout"), effect.Property.RemoveOnLogout);
+        property.Add(A("keep_on_death"), effect.Property.KeepOnDeath);
         doc.Add(A("property"), property);
 
         // ms2ex compares reset_condition against the PersistEndTick constant

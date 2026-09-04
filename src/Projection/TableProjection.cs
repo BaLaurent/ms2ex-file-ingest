@@ -31,6 +31,9 @@ public static class TableProjection {
             ExpTable exp => Wrap(ProjectExp(exp)),
             InteractObjectTable interactObject => Wrap(ProjectInteractObject(interactObject)),
             FieldMissionTable fieldMission => Wrap(ProjectFieldMission(fieldMission)),
+            InstrumentTable instrument => Wrap(ProjectInstrument(instrument)),
+            SmartPushTable smartPush => Wrap(ProjectSmartPush(smartPush)),
+            AutoActionTable autoAction => Wrap(ProjectAutoAction(autoAction)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -269,6 +272,68 @@ public static class TableProjection {
         var table = new EtfMap();
         table.Add(A("exp_base"), expBase);
         table.Add(A("next_exp"), nextExp);
+        return table;
+    }
+
+    private static EtfMap ProjectInstrument(InstrumentTable instrument) {
+        var entries = new EtfMap();
+        foreach ((int id, InstrumentMetadata entry) in instrument.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("id"), (long) entry.Id);
+            entryDoc.Add(A("equip_id"), (long) entry.EquipId);
+            entryDoc.Add(A("score_count"), (long) entry.ScoreCount);
+            entryDoc.Add(A("category"), (long) entry.Category);
+            entryDoc.Add(A("midi_id"), (long) entry.MidiId);
+            entryDoc.Add(A("percussion_id"), (long) entry.PercussionId);
+            entries.Add(id.ToString(), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectSmartPush(SmartPushTable smartPush) {
+        var entries = new EtfMap();
+        foreach ((int id, SmartPushMetadata entry) in smartPush.Entries) {
+            var requiredItem = new EtfMap();
+            requiredItem.Add(A("tag"), A(ToSnake(entry.RequiredItem.Tag.ToString())));
+            requiredItem.Add(A("amount"), (long) entry.RequiredItem.Amount);
+
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("id"), (long) entry.Id);
+            entryDoc.Add(A("content"), entry.Content ?? string.Empty);
+            entryDoc.Add(A("type"), A(ToSnake(entry.Type.ToString())));
+            entryDoc.Add(A("value"), entry.Value);
+            entryDoc.Add(A("meret_cost"), entry.MeretCost);
+            entryDoc.Add(A("required_item"), requiredItem);
+            entries.Add(id.ToString(), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    // keyed by the auto-action content name, then by price package
+    private static EtfMap ProjectAutoAction(AutoActionTable autoAction) {
+        var entries = new EtfMap();
+        foreach ((string content, IReadOnlyDictionary<int, AutoActionMetaData> packages) in autoAction.Entries) {
+            var packageDocs = new EtfMap();
+            foreach ((int id, AutoActionMetaData package) in packages) {
+                var packageDoc = new EtfMap();
+                packageDoc.Add(A("id"), (long) package.Id);
+                packageDoc.Add(A("duration"), (long) package.Duration);
+                packageDoc.Add(A("meret_cost"), package.MeretCost);
+                packageDoc.Add(A("meso_cost"), package.MesoCost);
+                packageDocs.Add(id.ToString(), packageDoc);
+            }
+
+            entries.Add(content, packageDocs);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
         return table;
     }
 
