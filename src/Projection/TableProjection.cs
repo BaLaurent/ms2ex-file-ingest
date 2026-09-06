@@ -18,6 +18,7 @@ public static class TableProjection {
     internal static readonly Dictionary<string, string> NameOverrides = new() {
         [TableNames.EXP] = "exp.xml",
         [TableNames.INTERACT_OBJECT] = "interactobject.xml",
+        [TableNames.GUILD] = "guild.xml",
     };
 
     public static EtfMap? Project(TableMetadata metadata) {
@@ -42,6 +43,7 @@ public static class TableProjection {
             UgcDesignTable ugcDesign => Wrap(ProjectUgcDesign(ugcDesign)),
             BannerTable banner => Wrap(ProjectBanner(banner)),
             FishingRodTable fishingRod => Wrap(ProjectFishingRod(fishingRod)),
+            GuildTable guild => Wrap(ProjectGuild(guild)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -551,6 +553,86 @@ public static class TableProjection {
         var rods = new EtfMap();
         rods.Add(A("entries"), entries);
         return rods;
+    }
+
+    private static EtfMap ProjectGuild(GuildTable guild) {
+        var buffs = new EtfMap();
+        foreach ((int id, IReadOnlyDictionary<short, GuildTable.Buff> levels) in guild.Buffs) {
+            var levelMap = new EtfMap();
+            foreach ((short level, GuildTable.Buff buff) in levels) {
+                var buffDoc = new EtfMap();
+                buffDoc.Add(A("id"), (long) buff.Id);
+                buffDoc.Add(A("level"), (long) buff.Level);
+                buffDoc.Add(A("require_level"), (long) buff.RequireLevel);
+                buffDoc.Add(A("cost"), (long) buff.Cost);
+                buffDoc.Add(A("upgrade_cost"), (long) buff.UpgradeCost);
+                buffDoc.Add(A("duration"), (long) buff.Duration);
+                levelMap.Add((long) level, buffDoc);
+            }
+            buffs.Add((long) id, levelMap);
+        }
+
+        var houses = new EtfMap();
+        foreach ((int rank, IReadOnlyDictionary<int, GuildTable.House> themes) in guild.Houses) {
+            var themeMap = new EtfMap();
+            foreach ((int theme, GuildTable.House house) in themes) {
+                var houseDoc = new EtfMap();
+                houseDoc.Add(A("map_id"), (long) house.MapId);
+                houseDoc.Add(A("require_level"), (long) house.RequireLevel);
+                houseDoc.Add(A("upgrade_cost"), (long) house.UpgradeCost);
+                houseDoc.Add(A("retheme_cost"), (long) house.ReThemeCost);
+                houseDoc.Add(A("facilities"), List(house.Facilities, f => (object?) (long) f));
+                themeMap.Add((long) theme, houseDoc);
+            }
+            houses.Add((long) rank, themeMap);
+        }
+
+        var npcs = new EtfMap();
+        foreach ((GuildNpcType type, IReadOnlyDictionary<short, GuildTable.Npc> levels) in guild.Npcs) {
+            var levelMap = new EtfMap();
+            foreach ((short level, GuildTable.Npc npc) in levels) {
+                var npcDoc = new EtfMap();
+                npcDoc.Add(A("type"), A(ToSnake(npc.Type.ToString())));
+                npcDoc.Add(A("level"), (long) npc.Level);
+                npcDoc.Add(A("require_guild_level"), (long) npc.RequireGuildLevel);
+                npcDoc.Add(A("require_house_level"), (long) npc.RequireHouseLevel);
+                npcDoc.Add(A("upgrade_cost"), (long) npc.UpgradeCost);
+                levelMap.Add((long) level, npcDoc);
+            }
+            npcs.Add(A(ToSnake(type.ToString())), levelMap);
+        }
+
+        var properties = new EtfMap();
+        foreach ((short level, GuildTable.Property prop) in guild.Properties) {
+            var propDoc = new EtfMap();
+            propDoc.Add(A("level"), (long) prop.Level);
+            propDoc.Add(A("experience"), (long) prop.Experience);
+            propDoc.Add(A("capacity"), (long) prop.Capacity);
+            propDoc.Add(A("fund_max"), prop.FundMax);
+            propDoc.Add(A("donate_max"), (long) prop.DonateMax);
+            propDoc.Add(A("check_in_exp"), (long) prop.CheckInExp);
+            propDoc.Add(A("win_mini_game_exp"), (long) prop.WinMiniGameExp);
+            propDoc.Add(A("lose_mini_game_exp"), (long) prop.LoseMiniGameExp);
+            propDoc.Add(A("raid_exp"), (long) prop.RaidExp);
+            propDoc.Add(A("check_in_fund"), (long) prop.CheckInFund);
+            propDoc.Add(A("win_mini_game_fund"), (long) prop.WinMiniGameFund);
+            propDoc.Add(A("lose_mini_game_fund"), (long) prop.LoseMiniGameFund);
+            propDoc.Add(A("raid_fund"), (long) prop.RaidFund);
+            propDoc.Add(A("check_in_player_exp_rate"), (double) prop.CheckInPlayerExpRate);
+            propDoc.Add(A("donate_player_exp_rate"), (double) prop.DonatePlayerExpRate);
+            propDoc.Add(A("check_in_coin"), (long) prop.CheckInCoin);
+            propDoc.Add(A("donate_coin"), (long) prop.DonateCoin);
+            propDoc.Add(A("win_mini_game_coin"), (long) prop.WinMiniGameCoin);
+            propDoc.Add(A("lose_mini_game_coin"), (long) prop.LoseMiniGameCoin);
+            properties.Add((long) level, propDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("buffs"), buffs);
+        table.Add(A("houses"), houses);
+        table.Add(A("npcs"), npcs);
+        table.Add(A("properties"), properties);
+        return table;
     }
 
     // stat names are atoms, matching the values/rates maps
