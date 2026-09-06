@@ -33,6 +33,7 @@ bool probeSource = false;
 bool probeMap = false;
 bool probeTrigger = false;
 bool probeScript = false;
+bool probeNpc = false;
 bool runNavmesh = false;
 string navmeshXblocks = "";
 int probeMapId = 0;
@@ -40,6 +41,7 @@ string probeTriggerFolder = "";
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 HashSet<int> probeScriptIds = [];
+HashSet<int> probeNpcIds = [];
 string? dryRunDir = null;
 
 for (int i = 0; i < args.Length; i++) {
@@ -61,6 +63,13 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-trigger":
             probeTrigger = true;
             probeTriggerFolder = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+        case "--probe-npc":
+            probeNpc = true;
+            probeNpcIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
             break;
         case "--probe-script":
             probeScript = true;
@@ -178,6 +187,11 @@ if (probeTrigger) {
 
 if (probeScript) {
     ProbeScript(xmlReader, probeScriptIds);
+    return;
+}
+
+if (probeNpc) {
+    ProbeNpc(xmlReader, probeNpcIds);
     return;
 }
 
@@ -563,12 +577,49 @@ void ProbeTrigger(M2dReader xmlReader, string folder) {
     }
 }
 
-// Dumps raw talk-script XMLs (npc scripts keyed by npc id, quest scripts by
-// quest id) so dialogue flows can be inspected without a full ingest.
 // Dumps raw talk-script XMLs so npc/quest dialogue flows can be inspected
 // without a full ingest: npc scripts live at script/npc/<id>.xml, quest
 // scripts are <quest id="..."> blocks inside the grouped
 // script/quest/questscript_*.xml files.
+// Dumps an npc's model name and the animation sequences its model
+// exposes, so emotion-loop lookups can be verified against source data.
+void ProbeNpc(M2dReader xmlReader, HashSet<int> ids) {
+    if (ids.Count == 0) {
+        Console.WriteLine("usage: --probe-npc <id,id>");
+        return;
+    }
+
+    var npcMapper = new NpcMapper(xmlReader, language);
+    npcMapper.Process();
+
+    var animationMapper = new AnimationMapper(xmlReader);
+    animationMapper.Process();
+    Dictionary<string, AnimationMetadata> animationsByModel =
+        animationMapper.Results.ToDictionary(data => data.Model, data => data, StringComparer.OrdinalIgnoreCase);
+
+    foreach (int id in ids) {
+        if (!NpcMapper.NpcMetadataById.TryGetValue(id, out NpcMetadata? npc)) {
+            Console.WriteLine($"npc {id} not found");
+            continue;
+        }
+
+        Console.WriteLine($"npc {id} model={npc.Model.Name}");
+        if (!animationsByModel.TryGetValue(npc.Model.Name, out AnimationMetadata? animation)) {
+            Console.WriteLine($"  no animation table for model {npc.Model.Name}");
+            continue;
+        }
+
+        Console.WriteLine($"  {animation.Sequences.Count} sequences; emotion/lie/down entries:");
+        foreach ((string name, AnimationSequenceMetadata sequence) in animation.Sequences) {
+            if (name.Contains("Emotion", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("lie", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("Down", StringComparison.OrdinalIgnoreCase)) {
+                Console.WriteLine($"    {name} (id={sequence.Id})");
+            }
+        }
+    }
+}
+
 void ProbeScript(M2dReader xmlReader, HashSet<int> ids) {
     if (ids.Count == 0) {
         Console.WriteLine("usage: --probe-script <id,id>  (npc ids or quest ids)");
@@ -623,8 +674,17 @@ void ProbeMap(M2dReader xmlReader, string exportedPath) {
     using var exportedReader = new M2dReader(exportedPath);
     var index = new FlatTypeIndex(exportedReader);
     var parser = new XBlockParser(exportedReader, index);
+    var entityMapper = new MapEntityMapper(new[] { meta.XBlock }, parser);
+    entityMapper.Process();
+    foreach (MapEntity e1 in entityMapper.Results) {
+        if (e1.Block is Liftable lf) {
+            Console.WriteLine($"Liftable uuid={e1.Guid.ToString("N")} item={lf.ItemId} count={lf.ItemStackCount} lifetime={lf.ItemLifetime} finish={lf.FinishTime} regen={lf.RegenCheckTime} pos={lf.Position}");
+        }
+    }
+
     parser.ParseMap(meta.XBlock, entities => {
         foreach (IMapEntity entity in entities) {
+
             if (entity is not ISpawnPointNPC sp) continue;
             Console.WriteLine(
                 $"SpawnPointNPC entity={entity.EntityId} spid={sp.SpawnPointID} npcCount={sp.NpcCount}"
