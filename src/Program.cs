@@ -32,12 +32,14 @@ bool probeSkill = false;
 bool probeSource = false;
 bool probeMap = false;
 bool probeTrigger = false;
+bool probeScript = false;
 bool runNavmesh = false;
 string navmeshXblocks = "";
 int probeMapId = 0;
 string probeTriggerFolder = "";
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
+HashSet<int> probeScriptIds = [];
 string? dryRunDir = null;
 
 for (int i = 0; i < args.Length; i++) {
@@ -59,6 +61,13 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-trigger":
             probeTrigger = true;
             probeTriggerFolder = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+        case "--probe-script":
+            probeScript = true;
+            probeScriptIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
             break;
         case "--navmesh":
             runNavmesh = true;
@@ -164,6 +173,11 @@ if (probeMap) {
 
 if (probeTrigger) {
     ProbeTrigger(xmlReader, probeTriggerFolder);
+    return;
+}
+
+if (probeScript) {
+    ProbeScript(xmlReader, probeScriptIds);
     return;
 }
 
@@ -543,6 +557,47 @@ void ProbeTrigger(M2dReader xmlReader, string folder) {
     foreach (PackFileEntry file in files) {
         Console.WriteLine($"===== {file.Name} =====");
         Console.WriteLine(xmlReader.GetString(file));
+    }
+}
+
+// Dumps raw talk-script XMLs (npc scripts keyed by npc id, quest scripts by
+// quest id) so dialogue flows can be inspected without a full ingest.
+// Dumps raw talk-script XMLs so npc/quest dialogue flows can be inspected
+// without a full ingest: npc scripts live at script/npc/<id>.xml, quest
+// scripts are <quest id="..."> blocks inside the grouped
+// script/quest/questscript_*.xml files.
+void ProbeScript(M2dReader xmlReader, HashSet<int> ids) {
+    if (ids.Count == 0) {
+        Console.WriteLine("usage: --probe-script <id,id>  (npc ids or quest ids)");
+        return;
+    }
+
+    foreach (int id in ids) {
+        PackFileEntry? npcFile = xmlReader.Files.FirstOrDefault(entry =>
+            entry.Name.Equals($"script/npc/{id}.xml", StringComparison.OrdinalIgnoreCase));
+        if (npcFile != null) {
+            Console.WriteLine($"===== {npcFile.Name} =====");
+            Console.WriteLine(xmlReader.GetString(npcFile));
+            continue;
+        }
+
+        bool found = false;
+        foreach (PackFileEntry file in xmlReader.Files.Where(entry => entry.Name.StartsWith("script/quest/", StringComparison.OrdinalIgnoreCase))) {
+            string xml = xmlReader.GetString(file);
+            string marker = $"<quest id=\"{id}\">";
+            int idx = xml.IndexOf(marker, StringComparison.Ordinal);
+            if (idx < 0) continue;
+
+            found = true;
+            int end = xml.IndexOf("</quest>", idx, StringComparison.Ordinal);
+            Console.WriteLine($"===== {file.Name} (quest {id}) =====");
+            Console.WriteLine(xml.Substring(idx, end + 8 - idx));
+            break;
+        }
+
+        if (!found) {
+            Console.WriteLine($"===== no script entry for {id} =====");
+        }
     }
 }
 
