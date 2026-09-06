@@ -220,12 +220,15 @@ await WriteSet("table", () => {
     docs.Add(new KeyValuePair<string, byte[]>(
         "server.constants.xml",
         EtfWriter.Encode(new ServerConstantsMapper(serverReader).Constants())));
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "fish.xml",
+        EtfWriter.Encode(FishProjection.Project(new ServerFishMapper(serverReader).Fish()))));
 
     return docs;
 });
 
 await WriteSet("item", () => {
-    var mapper = new ItemMapper(xmlReader, language, false);
+    var mapper = new ItemMapper(xmlReader, language, true);
     mapper.Process();
     return mapper.Results.Select(entry =>
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(ItemProjection.Project(entry, individualDropTable, breakTable))));
