@@ -6,6 +6,7 @@ using Maple2.File.Flat;
 using Maple2.File.Flat.maplestory2library;
 using Maple2.File.Ingest;
 using Maple2.File.Ingest.Etf;
+using Maple2.File.Ingest.Helpers;
 using Maple2.File.Ingest.Mapper;
 using Maple2.File.Ingest.Projection;
 using Maple2.File.Ingest.Sink;
@@ -31,6 +32,8 @@ bool probeSkill = false;
 bool probeSource = false;
 bool probeMap = false;
 bool probeTrigger = false;
+bool runNavmesh = false;
+string navmeshXblocks = "";
 int probeMapId = 0;
 string probeTriggerFolder = "";
 HashSet<int> probeEffectIds = [];
@@ -56,6 +59,10 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-trigger":
             probeTrigger = true;
             probeTriggerFolder = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+        case "--navmesh":
+            runNavmesh = true;
+            navmeshXblocks = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
             break;
         case "--probe-effects":
             probeEffects = true;
@@ -210,6 +217,16 @@ await WriteSet("item", () => {
         new KeyValuePair<string, byte[]>($"{entry.Id}", EtfWriter.Encode(ItemProjection.Project(entry, individualDropTable, breakTable))));
 });
 
+await WriteSet("animation", () => {
+    var mapper = new AnimationMapper(xmlReader);
+    mapper.Process();
+
+    // anikey model names are lowercase; npc metadata model names keep their
+    // original case, so the lookup key is normalized here
+    return mapper.Results.Select(entry =>
+        new KeyValuePair<string, byte[]>($"{entry.Model.ToLowerInvariant()}", EtfWriter.Encode(AnimationProjection.Project(entry))));
+});
+
 await WriteSet("npc", () => {
     var mapper = new NpcMapper(xmlReader, language);
     mapper.Process();
@@ -267,6 +284,10 @@ await WriteSet("achievement", () => {
 
 if (hasExported) {
     await IngestMaps();
+
+    if (runNavmesh) {
+        await GenerateNavmeshes();
+    }
 } else {
     Console.WriteLine("Skipping map ingestion (no Exported.m2d).".ColorYellow());
 }
@@ -279,6 +300,49 @@ Console.WriteLine("Done!".ColorGreen());
 sink.Dispose();
 
 // ---- helpers ----
+
+// Generates Recast navmeshes for the requested xblocks (default: the maps
+// whose trigger flows are verified) from the client's collision geometry and
+// stores them under the "navmesh" set for the game server.
+async Task GenerateNavmeshes() {
+    // the path prefix is hashed into each nif's llid, so these must match
+    // the client's own asset paths exactly (reference values)
+    var modelReaders = new List<Maple2.File.IO.Nif.PrefixedM2dReader>();
+
+    foreach ((string prefix, string archive) in new[] {
+        ("/library/", "Resource/Library.m2d"),
+        ("/model/map/", "Resource/Model/Map.m2d"),
+        ("/model/effect/", "Resource/Model/Effect.m2d"),
+        ("/model/camera/", "Resource/Model/Camera.m2d"),
+        ("/model/tool/", "Resource/Model/Tool.m2d"),
+        ("/model/item/", "Resource/Model/Item.m2d"),
+        ("/model/npc/", "Resource/Model/Npc.m2d"),
+        ("/model/path/", "Resource/Model/Path.m2d"),
+        ("/model/character/", "Resource/Model/Character.m2d"),
+        ("/model/textures/", "Resource/Model/Textures.m2d"),
+    }) {
+        string path = Path.Combine(ms2Root, archive);
+        if (File.Exists(path)) {
+            modelReaders.Add(new Maple2.File.IO.Nif.PrefixedM2dReader(prefix, path));
+        } else {
+            Console.WriteLine($"NOTE: {archive} not found; nif-based collision will be partial.".ColorYellow());
+        }
+    }
+
+    NifParserHelper.ParseNif(modelReaders);
+
+    using var exportedReader = new M2dReader(exportedPath);
+    var index = new FlatTypeIndex(exportedReader);
+    var parser = new XBlockParser(exportedReader, index);
+
+    string[] requested = navmeshXblocks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    HashSet<string> xblocks = requested.Length > 0
+        ? requested.ToHashSet()
+        : new HashSet<string> { "52000065_qd", "52000142_qd" };
+
+    var mapper = new NavMeshMapper(parser, xblocks, sink);
+    await mapper.SaveAsync();
+}
 
 async Task IngestMaps() {
     var mapMapper = new MapMapper(xmlReader, language);
