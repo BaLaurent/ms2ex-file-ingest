@@ -364,6 +364,10 @@ public static class MapProjection {
     }
 
     private static void SplitNpcSpawn(SpawnPointNPC spawn, List<object?> npcSpawns, List<object?> mobSpawns) {
+        // event spawn points are script-summoned one-shots (trigger
+        // spawn_monster); they must never join the regen cycle machinery
+        bool isEvent = spawn is EventSpawnPointNPC;
+
         // friendly == 0 -> mob; friendly > 0 -> interactable npc
         List<SpawnPointNPCListEntry> npcs = new();
         List<int> mobs = new();
@@ -401,6 +405,7 @@ public static class MapProjection {
             // whether story npcs appear at field create
             npcDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
             npcDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
+            npcDoc.Add(A("is_event"), isEvent);
             npcSpawns.Add(npcDoc);
         }
 
@@ -414,6 +419,7 @@ public static class MapProjection {
             // trigger scripts reference spawn points by this id (mob gates)
             mobDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
             mobDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
+            mobDoc.Add(A("is_event"), isEvent);
             mobSpawns.Add(mobDoc);
         }
     }
