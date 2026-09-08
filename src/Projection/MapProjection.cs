@@ -38,6 +38,7 @@ public static class MapProjection {
         var pcSpawns = new List<object?>();
         var npcSpawns = new List<object?>();
         var mobSpawns = new List<object?>();
+        var itemSpawns = new List<object?>();
         var portals = new List<object?>();
         var interactObjects = new List<object?>();
         var triggerMeshes = new List<object?>();
@@ -69,6 +70,18 @@ public static class MapProjection {
                     break;
                 case SpawnPointNPC npcSpawn:
                     SplitNpcSpawn(npcSpawn, npcSpawns, mobSpawns);
+                    break;
+                case EventSpawnPointItem itemSpawn:
+                    var itemSpawnDoc = new EtfMap();
+                    itemSpawnDoc.Add(A("spawn_point_id"), (long) itemSpawn.SpawnPointId);
+                    itemSpawnDoc.Add(A("position"), Vec(itemSpawn.Position));
+                    itemSpawnDoc.Add(A("rotation"), Vec(itemSpawn.Rotation));
+                    itemSpawnDoc.Add(A("life_time"), (double) itemSpawn.Lifetime);
+                    itemSpawnDoc.Add(A("individual_drop_box_id"), (long) itemSpawn.IndividualDropBoxId);
+                    itemSpawnDoc.Add(A("global_drop_box_id"), (long) itemSpawn.GlobalDropBoxId);
+                    itemSpawnDoc.Add(A("global_drop_level"), (long) itemSpawn.GlobalDropLevel);
+                    itemSpawnDoc.Add(A("visible"), itemSpawn.Visible);
+                    itemSpawns.Add(itemSpawnDoc);
                     break;
                 case Ms2RegionSpawn regionSpawn:
                     regionSpawns[regionSpawn.Id] = regionSpawn;
@@ -225,6 +238,7 @@ public static class MapProjection {
         doc.Add(A("pc_spawns"), pcSpawns);
         doc.Add(A("npc_spawns"), npcSpawns);
         doc.Add(A("mob_spawns"), mobSpawns);
+        doc.Add(A("item_spawns"), itemSpawns);
         doc.Add(A("portals"), portals);
         doc.Add(A("interact_objects"), interactObjects);
         doc.Add(A("fluid_surfaces"), FluidSurfaces(fluids, collisions));
