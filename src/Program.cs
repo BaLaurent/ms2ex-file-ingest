@@ -34,6 +34,7 @@ bool probeMap = false;
 bool probeTrigger = false;
 bool probeScript = false;
 bool probeNpc = false;
+bool probeQuest = false;
 bool runNavmesh = false;
 string navmeshXblocks = "";
 int probeMapId = 0;
@@ -42,6 +43,7 @@ HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 HashSet<int> probeScriptIds = [];
 HashSet<int> probeNpcIds = [];
+HashSet<int> probeQuestIds = [];
 string? dryRunDir = null;
 
 for (int i = 0; i < args.Length; i++) {
@@ -67,6 +69,13 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-npc":
             probeNpc = true;
             probeNpcIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
+            break;
+        case "--probe-quest":
+            probeQuest = true;
+            probeQuestIds = (i + 1 < args.Length ? args[++i] : "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
                 .ToHashSet();
@@ -192,6 +201,11 @@ if (probeScript) {
 
 if (probeNpc) {
     ProbeNpc(xmlReader, probeNpcIds);
+    return;
+}
+
+if (probeQuest) {
+    ProbeQuest(xmlReader, probeQuestIds);
     return;
 }
 
@@ -617,6 +631,35 @@ void ProbeNpc(M2dReader xmlReader, HashSet<int> ids) {
                 Console.WriteLine($"    {name} (id={sequence.Id})");
             }
         }
+    }
+}
+
+// Dumps a quest's parsed metadata straight from QuestMapper, bypassing our
+// own projection layer, to audit fields like SummonPortal/Dispatch against
+// the raw client data.
+void ProbeQuest(M2dReader xmlReader, HashSet<int> ids) {
+    if (ids.Count == 0) {
+        Console.WriteLine("usage: --probe-quest <id,id>");
+        return;
+    }
+
+    var mapper = new QuestMapper(xmlReader, language);
+    mapper.Process();
+
+    Dictionary<int, QuestMetadata> byId = mapper.Results.ToDictionary(q => q.Id);
+    foreach (int id in ids) {
+        if (!byId.TryGetValue(id, out QuestMetadata? quest)) {
+            Console.WriteLine($"quest {id} not found");
+            continue;
+        }
+
+        Console.WriteLine($"===== quest {id} \"{quest.Name}\" =====");
+        Console.WriteLine($"  StartNpc={quest.Basic.StartNpc} CompleteNpc={quest.Basic.CompleteNpc}");
+        Console.WriteLine($"  SummonPortal={quest.SummonPortal}");
+        Console.WriteLine($"  Dispatch={quest.Dispatch}");
+        Console.WriteLine($"  GoToNpc={quest.GoToNpc}");
+        Console.WriteLine($"  RemoteAccept={quest.RemoteAccept}");
+        Console.WriteLine($"  RemoteComplete={quest.RemoteComplete}");
     }
 }
 
