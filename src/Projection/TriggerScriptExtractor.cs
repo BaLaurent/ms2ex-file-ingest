@@ -203,7 +203,7 @@ public static class TriggerScriptExtractor {
         foreach (XmlElement action in nodes.Cast<XmlElement>()) {
             var actionDoc = new EtfMap();
             actionDoc.Add(A("name"), action.GetAttribute("name"));
-            actionDoc.Add(A("args"), ArgsDoc(action));
+            actionDoc.Add(A("args"), ArgsDoc(action, TriggerDefinitionOverride.ActionOverride));
             actions.Add(actionDoc);
         }
 
@@ -218,7 +218,7 @@ public static class TriggerScriptExtractor {
             var conditionDoc = new EtfMap();
             conditionDoc.Add(A("name"), condition.GetAttribute("name"));
             conditionDoc.Add(A("negate"), condition.GetAttribute("negate") == "true");
-            conditionDoc.Add(A("args"), ArgsDoc(condition));
+            conditionDoc.Add(A("args"), ArgsDoc(condition, TriggerDefinitionOverride.ConditionOverride));
 
             string nextState = (condition.SelectSingleNode("transition") as XmlElement)?.GetAttribute("state") ?? string.Empty;
             conditionDoc.Add(A("next_state"), nextState);
@@ -230,11 +230,23 @@ public static class TriggerScriptExtractor {
         return conditions;
     }
 
-    private static EtfMap ArgsDoc(XmlElement node) {
+    // Argument keys are normalized through the definition override table:
+    // positional argN and data typos map to the canonical snake_case name,
+    // so the game server reads exactly one key per argument.
+    private static EtfMap ArgsDoc(XmlElement node, Dictionary<string, TriggerDefinitionOverride> overrides) {
         var args = new EtfMap();
+        string name = node.GetAttribute("name");
+        Dictionary<string, string>? renames = overrides.GetValueOrDefault(name)?.Names;
+
         foreach (XmlAttribute attr in node.Attributes!.Cast<XmlAttribute>()) {
             if (attr.Name is "name" or "feature" or "negate") continue;
-            args.Add(A(TriggerTranslate.ToSnakeCase(attr.Name)), attr.Value);
+
+            string key = TriggerTranslate.ToSnakeCase(attr.Name);
+            if (renames != null && renames.TryGetValue(key, out string? canonical)) {
+                key = canonical;
+            }
+
+            args.Add(A(key), attr.Value);
         }
 
         return args;

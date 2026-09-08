@@ -43,6 +43,7 @@ public static class MapProjection {
         var triggerMeshes = new List<object?>();
         var triggerCameras = new List<object?>();
         var triggerBoxes = new List<object?>();
+        var triggerSounds = new List<object?>();
         var patrols = new List<object?>();
         var liftables = new List<object?>();
         var liftableTargets = new List<object?>();
@@ -130,6 +131,12 @@ public static class MapProjection {
                     cameraDoc.Add(A("id"), (long) camera.TriggerId);
                     cameraDoc.Add(A("visible"), camera.Visible);
                     triggerCameras.Add(cameraDoc);
+                    break;
+                case Ms2TriggerSound sound:
+                    var soundDoc = new EtfMap();
+                    soundDoc.Add(A("id"), (long) sound.TriggerId);
+                    soundDoc.Add(A("visible"), sound.Visible);
+                    triggerSounds.Add(soundDoc);
                     break;
                 case Liftable liftable:
                     var liftableDoc = new EtfMap();
@@ -224,6 +231,7 @@ public static class MapProjection {
         doc.Add(A("trigger_meshes"), triggerMeshes);
         doc.Add(A("trigger_cameras"), triggerCameras);
         doc.Add(A("trigger_boxes"), triggerBoxes);
+        doc.Add(A("trigger_sounds"), triggerSounds);
         doc.Add(A("patrols"), patrols);
         doc.Add(A("liftables"), liftables);
         doc.Add(A("liftable_target_boxes"), liftableTargets);
