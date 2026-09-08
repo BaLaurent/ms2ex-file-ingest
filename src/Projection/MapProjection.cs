@@ -406,6 +406,10 @@ public static class MapProjection {
             npcDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
             npcDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
             npcDoc.Add(A("is_event"), isEvent);
+            // gates random spawn-position jitter for this spawn point;
+            // zero (the flatbuffer default) means the npc always spawns
+            // exactly here
+            npcDoc.Add(A("spawn_radius"), (double) spawn.SpawnRadius);
             npcSpawns.Add(npcDoc);
         }
 
@@ -420,6 +424,7 @@ public static class MapProjection {
             mobDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
             mobDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
             mobDoc.Add(A("is_event"), isEvent);
+            mobDoc.Add(A("spawn_radius"), (double) spawn.SpawnRadius);
             mobSpawns.Add(mobDoc);
         }
     }
