@@ -78,8 +78,60 @@ public static class TriggerScriptExtractor {
         mergedCount = doc.SelectNodes("//state")!.Count - before;
         DropDisabledFeatures(doc);
         NormalizeNames(doc);
+        ResolveActionSplitters(doc);
 
         return doc;
+    }
+
+    // splitter actions (set_event_ui, the arcade_* family) dispatch on one
+    // attribute's value: the override table maps that value to a target
+    // action with its own name and argument renames. Resolving here means
+    // the projection step sees the final action name and applies the
+    // target's rename table automatically
+    private static void ResolveActionSplitters(XmlDocument doc) {
+        foreach (XmlElement action in doc.SelectNodes("//action")!.Cast<XmlElement>()) {
+            string name = action.GetAttribute("name");
+
+            if (!TriggerDefinitionOverride.ActionOverride.TryGetValue(name, out TriggerDefinitionOverride? overrideValue)) {
+                continue;
+            }
+
+            if (overrideValue.FunctionSplitter is null || overrideValue.FunctionLookup is null) {
+                continue;
+            }
+
+            string? key = action.Attributes?[overrideValue.FunctionSplitter]?.Value;
+
+            if (key is null || !overrideValue.FunctionLookup.TryGetValue(key, out TriggerDefinitionOverride? resolved)) {
+                continue;
+            }
+
+            action.SetAttribute("name", resolved.Name);
+        }
+    }
+
+    private static Dictionary<string, TriggerDefinitionOverride>? splitterTargets;
+
+    // splitter targets (set_event_ui_script and friends) are not top-level
+    // override entries; index them by name so their argument renames apply
+    private static Dictionary<string, TriggerDefinitionOverride> SplitterTargets(Dictionary<string, TriggerDefinitionOverride> overrides) {
+        if (splitterTargets != null) {
+            return splitterTargets;
+        }
+
+        var targets = new Dictionary<string, TriggerDefinitionOverride>(StringComparer.Ordinal);
+
+        foreach (TriggerDefinitionOverride overrideValue in overrides.Values) {
+            if (overrideValue.FunctionLookup == null) continue;
+
+            foreach (TriggerDefinitionOverride target in overrideValue.FunctionLookup.Values) {
+                if (!string.IsNullOrEmpty(target.Name)) {
+                    targets[target.Name] = target;
+                }
+            }
+        }
+
+        return splitterTargets = targets;
     }
 
     // <import path="..."/> pulls shared state libraries in; states already
@@ -236,7 +288,8 @@ public static class TriggerScriptExtractor {
     private static EtfMap ArgsDoc(XmlElement node, Dictionary<string, TriggerDefinitionOverride> overrides) {
         var args = new EtfMap();
         string name = node.GetAttribute("name");
-        Dictionary<string, string>? renames = overrides.GetValueOrDefault(name)?.Names;
+        Dictionary<string, string>? renames = overrides.GetValueOrDefault(name)?.Names
+            ?? SplitterTargets(overrides).GetValueOrDefault(name)?.Names;
 
         foreach (XmlAttribute attr in node.Attributes!.Cast<XmlAttribute>()) {
             if (attr.Name is "name" or "feature" or "negate") continue;
