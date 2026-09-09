@@ -205,7 +205,11 @@ public static class MapProjection {
 
         // regular fields spawn mobs via the mapspawntag table joined with
         // region spawn volumes and npc main tags (dungeons use SpawnPointNPC
-        // entities instead, handled by SplitNpcSpawn above)
+        // entities instead, handled by SplitNpcSpawn above). Several rows can
+        // join the same volume (per-difficulty tag sets), so their pools merge
+        // into one spawn doc per region id
+        var regionMobSpawns = new Dictionary<int, (Ms2RegionSpawn Region, List<long> NpcIds, long Cooldown)>();
+
         foreach (MapMetadataSpawn spawn in map.Spawns) {
             if (npcsByTag == null || spawn.Population <= 0 || spawn.Tags.Length == 0) continue;
             if (!regionSpawns.TryGetValue(spawn.Id, out Ms2RegionSpawn? region)) continue;
@@ -216,14 +220,24 @@ public static class MapProjection {
             }
             if (npcIds.Count == 0) continue;
 
-            var mobDoc = new EtfMap();
             List<long> instances = new();
             for (int i = 0; i < spawn.Population; i++) {
                 instances.Add((long) npcIds[i % npcIds.Count]);
             }
+
+            if (regionMobSpawns.TryGetValue(spawn.Id, out var existing)) {
+                existing.NpcIds.AddRange(instances);
+            } else {
+                regionMobSpawns[spawn.Id] = (region, instances, (long) spawn.Cooldown);
+            }
+        }
+
+        foreach ((int spawnId, (Ms2RegionSpawn region, List<long> instances, long cooldown)) in regionMobSpawns) {
+            var mobDoc = new EtfMap();
+            mobDoc.Add(A("spawn_point_id"), (long) spawnId);
             mobDoc.Add(A("npc_ids"), instances);
-            mobDoc.Add(A("regen_check_time"), (long) spawn.Cooldown);
-            mobDoc.Add(A("population"), (long) spawn.Population);
+            mobDoc.Add(A("regen_check_time"), cooldown);
+            mobDoc.Add(A("population"), (long) instances.Count);
             mobDoc.Add(A("position"), Vec(region.Position));
             mobDoc.Add(A("rotation"), Vec(region.Rotation));
             mobSpawns.Add(mobDoc);
