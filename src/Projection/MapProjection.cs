@@ -46,6 +46,7 @@ public static class MapProjection {
         var triggerBoxes = new List<object?>();
         var triggerSounds = new List<object?>();
         var triggerSkills = new List<object?>();
+        var breakables = new List<object?>();
         var patrols = new List<object?>();
         var liftables = new List<object?>();
         var liftableTargets = new List<object?>();
@@ -162,6 +163,15 @@ public static class MapProjection {
                     skillDoc.Add(A("rotation"), Vec(triggerSkill.Rotation));
                     triggerSkills.Add(skillDoc);
                     break;
+                case Breakable breakable:
+                    var breakableDoc = new EtfMap();
+                    breakableDoc.Add(A("breakable_id"), (long) breakable.Id);
+                    breakableDoc.Add(A("uuid"), entity.Guid.ToString("N"));
+                    breakableDoc.Add(A("visible"), breakable.Visible);
+                    breakableDoc.Add(A("position"), Vec(breakable.Position));
+                    breakableDoc.Add(A("rotation"), Vec(breakable.Rotation));
+                    breakables.Add(breakableDoc);
+                    break;
                 case Liftable liftable:
                     var liftableDoc = new EtfMap();
                     liftableDoc.Add(A("uuid"), entity.Guid.ToString("N"));
@@ -272,6 +282,7 @@ public static class MapProjection {
         doc.Add(A("trigger_boxes"), triggerBoxes);
         doc.Add(A("trigger_sounds"), triggerSounds);
         doc.Add(A("trigger_skills"), triggerSkills);
+        doc.Add(A("breakables"), breakables);
         doc.Add(A("patrols"), patrols);
         doc.Add(A("liftables"), liftables);
         doc.Add(A("liftable_target_boxes"), liftableTargets);

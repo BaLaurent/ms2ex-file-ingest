@@ -42,6 +42,9 @@ int probeMapId = 0;
 string probeTriggerFolder = "";
 bool probeTriggerAction = false;
 string probeTriggerActionName = "";
+bool probeMapEntities = false;
+int probeMapEntitiesId = 0;
+string probeMapEntitiesFilter = "";
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 HashSet<int> probeScriptIds = [];
@@ -72,6 +75,12 @@ case "--probe-trigger":
 case "--probe-trigger-action":
             probeTriggerAction = true;
             probeTriggerActionName = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+case "--probe-map-entities":
+            probeMapEntities = true;
+            probeMapEntitiesId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapEntitiesValue) ? probeMapEntitiesValue : 0;
+            if (probeMapEntities) i++;
+            probeMapEntitiesFilter = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
             break;
         case "--probe-npc":
             probeNpc = true;
@@ -206,6 +215,10 @@ if (probeTriggerAction) {
     return;
 }
 
+if (probeMapEntities) {
+    ProbeMapEntities(xmlReader, exportedPath, probeMapEntitiesId, probeMapEntitiesFilter);
+    return;
+}
 if (probeScript) {
     ProbeScript(xmlReader, probeScriptIds);
     return;
@@ -775,8 +788,7 @@ void ProbeMap(M2dReader xmlReader, string exportedPath) {
 
         if (e1.Block is Ms2TriggerSkill skill) {
             Console.WriteLine($"TriggerSkill triggerId={skill.TriggerId} skillId={skill.SkillId} level={skill.Level} visible={skill.Visible} count={skill.Count} pos={skill.Position} rot={skill.Rotation}");
-        }
-    }
+        }    }
 
     parser.ParseMap(meta.XBlock, entities => {
         foreach (IMapEntity entity in entities) {
@@ -798,6 +810,38 @@ void ProbeMap(M2dReader xmlReader, string exportedPath) {
             }
         }
     });
+}
+
+// Dumps the distinct entity types (and ids) inside a map's xblock so an
+// unrecognized gameplay object can be identified against the flat types
+void ProbeMapEntities(M2dReader xmlReader, string exportedPath, int mapId, string filter) {
+    var mapMapper = new MapMapper(xmlReader, language);
+    mapMapper.Process();
+    MapMetadata? meta = mapMapper.Results.FirstOrDefault(m => m.Id == mapId);
+    if (meta == null) {
+        Console.WriteLine($"map {mapId} not found");
+        return;
+    }
+
+    Console.WriteLine($"map {mapId} -> xblock {meta.XBlock}");
+
+    using var exportedReader = new M2dReader(exportedPath);
+    var index = new FlatTypeIndex(exportedReader);
+    var parser = new XBlockParser(exportedReader, index);
+
+    var types = new SortedDictionary<string, int>();
+    parser.ParseMap(meta.XBlock, entities => {
+        foreach (IMapEntity entity in entities) {
+            string name = entity.GetType().Name;
+            types[name] = types.GetValueOrDefault(name) + 1;
+        }
+    });
+
+    foreach ((string name, int count) in types) {
+        if (string.IsNullOrEmpty(filter) || name.Contains(filter, StringComparison.OrdinalIgnoreCase)) {
+            Console.WriteLine($"{count,4} {name}");
+        }
+    }
 }
 
 void ProbeEffectSource(M2dReader xmlReader) {
