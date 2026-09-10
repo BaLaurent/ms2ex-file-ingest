@@ -430,7 +430,15 @@ async Task GenerateNavmeshes() {
     string[] requested = navmeshXblocks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     HashSet<string> xblocks = requested.Length > 0
         ? requested.ToHashSet()
-        : new HashSet<string> { "52000065_qd", "52000142_qd" };
+        : new HashSet<string> {
+            "52000065_qd",
+            "52000142_qd",
+            // class-intro chain (Ellinia wizard et al): its scene-anchor
+            // portals sit off the platform edge, and move_user's
+            // walkable-ground check is inert without a navmesh
+            "52000100_qd", "52000101_qd", "52000102_qd",
+            "52000103_qd", "52000104_qd", "52000105_qd"
+          };
 
     var mapper = new NavMeshMapper(parser, xblocks, sink);
     await mapper.SaveAsync();
