@@ -10,7 +10,7 @@ namespace Maple2.File.Ingest.Projection;
 
 /// <summary>
 /// Projects the TableMetadata entries ms2ex reads into `table:<filename>`
-/// documents: job.xml, itemoption*.xml, nametagsymbol.xml, magicpath.xml.
+/// documents: job.xml, itemoption*.xml, nametagsymbol.xml, magicpath.xml, vip.xml.
 /// </summary>
 public static class TableProjection {
     // upstream TableNames constants use globs for merged tables (e.g. several
@@ -19,6 +19,7 @@ public static class TableProjection {
         [TableNames.EXP] = "exp.xml",
         [TableNames.INTERACT_OBJECT] = "interactobject.xml",
         [TableNames.GUILD] = "guild.xml",
+        [TableNames.VIP] = "vip.xml",
     };
 
     public static EtfMap? Project(TableMetadata metadata) {
@@ -44,6 +45,7 @@ public static class TableProjection {
             BannerTable banner => Wrap(ProjectBanner(banner)),
             FishingRodTable fishingRod => Wrap(ProjectFishingRod(fishingRod)),
             GuildTable guild => Wrap(ProjectGuild(guild)),
+            PremiumClubTable premiumClub => Wrap(ProjectPremiumClub(premiumClub)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -209,6 +211,51 @@ public static class TableProjection {
 
         var table = new EtfMap();
         table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectPremiumClub(PremiumClubTable premiumClub) {
+        var buffs = new EtfMap();
+        foreach ((int id, PremiumClubTable.Buff buff) in premiumClub.Buffs) {
+            var entry = new EtfMap();
+            entry.Add(A("id"), (long) buff.Id);
+            entry.Add(A("level"), (long) buff.Level);
+            buffs.Add(id.ToString(), entry);
+        }
+
+        var items = new EtfMap();
+        foreach ((int id, PremiumClubTable.Item item) in premiumClub.Items) {
+            var entry = new EtfMap();
+            entry.Add(A("item_id"), (long) item.Id);
+            entry.Add(A("amount"), (long) item.Amount);
+            entry.Add(A("rarity"), (long) item.Rarity);
+            entry.Add(A("period"), (long) item.Period);
+            items.Add(id.ToString(), entry);
+        }
+
+        var packages = new EtfMap();
+        foreach ((int id, PremiumClubTable.Package package) in premiumClub.Packages) {
+            var entry = new EtfMap();
+            entry.Add(A("disabled"), package.Disabled);
+            entry.Add(A("start_date"), package.StartDate);
+            entry.Add(A("end_date"), package.EndDate);
+            entry.Add(A("period"), package.Period);
+            entry.Add(A("price"), package.Price);
+            entry.Add(A("bonus_items"), List(package.BonusItems, item => {
+                var itemDoc = new EtfMap();
+                itemDoc.Add(A("item_id"), (long) item.Id);
+                itemDoc.Add(A("amount"), (long) item.Amount);
+                itemDoc.Add(A("rarity"), (long) item.Rarity);
+                itemDoc.Add(A("period"), (long) item.Period);
+                return (object?) itemDoc;
+            }));
+            packages.Add(id.ToString(), entry);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("buffs"), buffs);
+        table.Add(A("items"), items);
+        table.Add(A("packages"), packages);
         return table;
     }
 
