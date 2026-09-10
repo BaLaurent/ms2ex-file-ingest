@@ -13,8 +13,10 @@ using Maple2.File.Ingest.Sink;
 using Maple2.File.Ingest.Utils;
 using Maple2.File.IO;
 using Maple2.File.IO.Crypto.Common;
+using Maple2.File.Parser;
 using Maple2.File.Parser.Flat;
 using Maple2.File.Parser.MapXBlock;
+using Maple2.File.Parser.Xml.Table.Server;
 using Maple2.File.Parser.Tools;
 using Maple2.Model.Enum;
 using Maple2.Model.Metadata;
@@ -43,6 +45,7 @@ string probeTriggerFolder = "";
 bool probeTriggerAction = false;
 string probeTriggerActionName = "";
 bool probeMapEntities = false;
+bool probeInstanceField = false;
 int probeMapEntitiesId = 0;
 string probeMapEntitiesFilter = "";
 HashSet<int> probeEffectIds = [];
@@ -60,6 +63,9 @@ for (int i = 0; i < args.Length; i++) {
         case "--dry-run":
             dryRun = true;
             dryRunDir = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : null;
+            break;
+        case "--probe-instance-field":
+            probeInstanceField = true;
             break;
         case "--probe-ticks":
             probeTicks = true;
@@ -180,6 +186,19 @@ using var serverReader = new M2dReader(serverPath);
 // Filter Xml results based on feature settings.
 Filter.Load(xmlReader, locale, "Live");
 
+if (probeInstanceField) {
+    var tableParser = new ServerTableParser(serverReader);
+    foreach ((int instanceId, InstanceField instanceField) in tableParser.ParseInstanceField()) {
+        Console.WriteLine(
+            $"instance {instanceId}: type={instanceField.instanceType} " +
+            $"fields=[{string.Join(',', instanceField.fieldIDs)}] pool={instanceField.poolCount} " +
+            $"max={instanceField.maxCount} open={instanceField.openType}/{instanceField.openValue} " +
+            $"save={instanceField.isSaveField} npcStatFactor={instanceField.npcStatFactorID}");
+    }
+
+    return;
+}
+
 if (probeTicks) {
     ProbeTickSkills(xmlReader);
     return;
@@ -270,6 +289,9 @@ await WriteSet("table", () => {
     docs.Add(new KeyValuePair<string, byte[]>(
         "userstat.xml",
         EtfWriter.Encode(new ServerStatMapper(serverReader).UserStats())));
+    docs.Add(new KeyValuePair<string, byte[]>(
+        "server.instancefield.xml",
+        EtfWriter.Encode(new ServerInstanceFieldMapper(serverReader).InstanceFields())));
     docs.Add(new KeyValuePair<string, byte[]>(
         "server.constants.xml",
         EtfWriter.Encode(new ServerConstantsMapper(serverReader).Constants())));
