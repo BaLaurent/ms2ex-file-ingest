@@ -38,11 +38,15 @@ public static class MapProjection {
         var pcSpawns = new List<object?>();
         var npcSpawns = new List<object?>();
         var mobSpawns = new List<object?>();
+        var itemSpawns = new List<object?>();
         var portals = new List<object?>();
         var interactObjects = new List<object?>();
         var triggerMeshes = new List<object?>();
         var triggerCameras = new List<object?>();
         var triggerBoxes = new List<object?>();
+        var triggerSounds = new List<object?>();
+        var triggerSkills = new List<object?>();
+        var breakables = new List<object?>();
         var patrols = new List<object?>();
         var liftables = new List<object?>();
         var liftableTargets = new List<object?>();
@@ -68,6 +72,18 @@ public static class MapProjection {
                     break;
                 case SpawnPointNPC npcSpawn:
                     SplitNpcSpawn(npcSpawn, npcSpawns, mobSpawns);
+                    break;
+                case EventSpawnPointItem itemSpawn:
+                    var itemSpawnDoc = new EtfMap();
+                    itemSpawnDoc.Add(A("spawn_point_id"), (long) itemSpawn.SpawnPointId);
+                    itemSpawnDoc.Add(A("position"), Vec(itemSpawn.Position));
+                    itemSpawnDoc.Add(A("rotation"), Vec(itemSpawn.Rotation));
+                    itemSpawnDoc.Add(A("life_time"), (double) itemSpawn.Lifetime);
+                    itemSpawnDoc.Add(A("individual_drop_box_id"), (long) itemSpawn.IndividualDropBoxId);
+                    itemSpawnDoc.Add(A("global_drop_box_id"), (long) itemSpawn.GlobalDropBoxId);
+                    itemSpawnDoc.Add(A("global_drop_level"), (long) itemSpawn.GlobalDropLevel);
+                    itemSpawnDoc.Add(A("visible"), itemSpawn.Visible);
+                    itemSpawns.Add(itemSpawnDoc);
                     break;
                 case Ms2RegionSpawn regionSpawn:
                     regionSpawns[regionSpawn.Id] = regionSpawn;
@@ -131,6 +147,31 @@ public static class MapProjection {
                     cameraDoc.Add(A("visible"), camera.Visible);
                     triggerCameras.Add(cameraDoc);
                     break;
+                case Ms2TriggerSound sound:
+                    var soundDoc = new EtfMap();
+                    soundDoc.Add(A("id"), (long) sound.TriggerId);
+                    soundDoc.Add(A("visible"), sound.Visible);
+                    triggerSounds.Add(soundDoc);
+                    break;
+                case Ms2TriggerSkill triggerSkill:
+                    var skillDoc = new EtfMap();
+                    skillDoc.Add(A("trigger_id"), (long) triggerSkill.TriggerId);
+                    skillDoc.Add(A("skill_id"), (long) triggerSkill.SkillId);
+                    skillDoc.Add(A("skill_level"), (long) triggerSkill.Level);
+                    skillDoc.Add(A("count"), (long) triggerSkill.Count);
+                    skillDoc.Add(A("position"), Vec(triggerSkill.Position));
+                    skillDoc.Add(A("rotation"), Vec(triggerSkill.Rotation));
+                    triggerSkills.Add(skillDoc);
+                    break;
+                case Breakable breakable:
+                    var breakableDoc = new EtfMap();
+                    breakableDoc.Add(A("breakable_id"), (long) breakable.Id);
+                    breakableDoc.Add(A("uuid"), entity.Guid.ToString("N"));
+                    breakableDoc.Add(A("visible"), breakable.Visible);
+                    breakableDoc.Add(A("position"), Vec(breakable.Position));
+                    breakableDoc.Add(A("rotation"), Vec(breakable.Rotation));
+                    breakables.Add(breakableDoc);
+                    break;
                 case Liftable liftable:
                     var liftableDoc = new EtfMap();
                     liftableDoc.Add(A("uuid"), entity.Guid.ToString("N"));
@@ -185,7 +226,11 @@ public static class MapProjection {
 
         // regular fields spawn mobs via the mapspawntag table joined with
         // region spawn volumes and npc main tags (dungeons use SpawnPointNPC
-        // entities instead, handled by SplitNpcSpawn above)
+        // entities instead, handled by SplitNpcSpawn above). Several rows can
+        // join the same volume (per-difficulty tag sets), so their pools merge
+        // into one spawn doc per region id
+        var regionMobSpawns = new Dictionary<int, (Ms2RegionSpawn Region, List<long> NpcIds, long Cooldown)>();
+
         foreach (MapMetadataSpawn spawn in map.Spawns) {
             if (npcsByTag == null || spawn.Population <= 0 || spawn.Tags.Length == 0) continue;
             if (!regionSpawns.TryGetValue(spawn.Id, out Ms2RegionSpawn? region)) continue;
@@ -196,14 +241,24 @@ public static class MapProjection {
             }
             if (npcIds.Count == 0) continue;
 
-            var mobDoc = new EtfMap();
             List<long> instances = new();
             for (int i = 0; i < spawn.Population; i++) {
                 instances.Add((long) npcIds[i % npcIds.Count]);
             }
+
+            if (regionMobSpawns.TryGetValue(spawn.Id, out var existing)) {
+                existing.NpcIds.AddRange(instances);
+            } else {
+                regionMobSpawns[spawn.Id] = (region, instances, (long) spawn.Cooldown);
+            }
+        }
+
+        foreach ((int spawnId, (Ms2RegionSpawn region, List<long> instances, long cooldown)) in regionMobSpawns) {
+            var mobDoc = new EtfMap();
+            mobDoc.Add(A("spawn_point_id"), (long) spawnId);
             mobDoc.Add(A("npc_ids"), instances);
-            mobDoc.Add(A("regen_check_time"), (long) spawn.Cooldown);
-            mobDoc.Add(A("population"), (long) spawn.Population);
+            mobDoc.Add(A("regen_check_time"), cooldown);
+            mobDoc.Add(A("population"), (long) instances.Count);
             mobDoc.Add(A("position"), Vec(region.Position));
             mobDoc.Add(A("rotation"), Vec(region.Rotation));
             mobSpawns.Add(mobDoc);
@@ -218,12 +273,16 @@ public static class MapProjection {
         doc.Add(A("pc_spawns"), pcSpawns);
         doc.Add(A("npc_spawns"), npcSpawns);
         doc.Add(A("mob_spawns"), mobSpawns);
+        doc.Add(A("item_spawns"), itemSpawns);
         doc.Add(A("portals"), portals);
         doc.Add(A("interact_objects"), interactObjects);
         doc.Add(A("fluid_surfaces"), FluidSurfaces(fluids, collisions));
         doc.Add(A("trigger_meshes"), triggerMeshes);
         doc.Add(A("trigger_cameras"), triggerCameras);
         doc.Add(A("trigger_boxes"), triggerBoxes);
+        doc.Add(A("trigger_sounds"), triggerSounds);
+        doc.Add(A("trigger_skills"), triggerSkills);
+        doc.Add(A("breakables"), breakables);
         doc.Add(A("patrols"), patrols);
         doc.Add(A("liftables"), liftables);
         doc.Add(A("liftable_target_boxes"), liftableTargets);
@@ -364,6 +423,10 @@ public static class MapProjection {
     }
 
     private static void SplitNpcSpawn(SpawnPointNPC spawn, List<object?> npcSpawns, List<object?> mobSpawns) {
+        // event spawn points are script-summoned one-shots (trigger
+        // spawn_monster); they must never join the regen cycle machinery
+        bool isEvent = spawn is EventSpawnPointNPC;
+
         // friendly == 0 -> mob; friendly > 0 -> interactable npc
         List<SpawnPointNPCListEntry> npcs = new();
         List<int> mobs = new();
@@ -401,6 +464,11 @@ public static class MapProjection {
             // whether story npcs appear at field create
             npcDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
             npcDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
+            npcDoc.Add(A("is_event"), isEvent);
+            // gates random spawn-position jitter for this spawn point;
+            // zero (the flatbuffer default) means the npc always spawns
+            // exactly here
+            npcDoc.Add(A("spawn_radius"), (double) spawn.SpawnRadius);
             npcSpawns.Add(npcDoc);
         }
 
@@ -414,6 +482,8 @@ public static class MapProjection {
             // trigger scripts reference spawn points by this id (mob gates)
             mobDoc.Add(A("spawn_point_id"), (long) spawn.SpawnPointId);
             mobDoc.Add(A("on_field_create"), spawn.SpawnOnFieldCreate);
+            mobDoc.Add(A("is_event"), isEvent);
+            mobDoc.Add(A("spawn_radius"), (double) spawn.SpawnRadius);
             mobSpawns.Add(mobDoc);
         }
     }

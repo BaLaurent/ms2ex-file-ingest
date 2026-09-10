@@ -10,6 +10,7 @@ using Maple2.File.Ingest.Helpers;
 using Maple2.File.Ingest.Mapper;
 using Maple2.File.Ingest.Projection;
 using Maple2.File.Ingest.Sink;
+using Maple2.File.Ingest.Utils;
 using Maple2.File.IO;
 using Maple2.File.IO.Crypto.Common;
 using Maple2.File.Parser.Flat;
@@ -34,14 +35,21 @@ bool probeMap = false;
 bool probeTrigger = false;
 bool probeScript = false;
 bool probeNpc = false;
+bool probeQuest = false;
 bool runNavmesh = false;
 string navmeshXblocks = "";
 int probeMapId = 0;
 string probeTriggerFolder = "";
+bool probeTriggerAction = false;
+string probeTriggerActionName = "";
+bool probeMapEntities = false;
+int probeMapEntitiesId = 0;
+string probeMapEntitiesFilter = "";
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 HashSet<int> probeScriptIds = [];
 HashSet<int> probeNpcIds = [];
+HashSet<int> probeQuestIds = [];
 string? dryRunDir = null;
 
 for (int i = 0; i < args.Length; i++) {
@@ -60,13 +68,30 @@ for (int i = 0; i < args.Length; i++) {
             probeMap = true;
             probeMapId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapIdValue) ? probeMapIdValue : 0;
             break;
-        case "--probe-trigger":
+case "--probe-trigger":
             probeTrigger = true;
             probeTriggerFolder = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+case "--probe-trigger-action":
+            probeTriggerAction = true;
+            probeTriggerActionName = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+case "--probe-map-entities":
+            probeMapEntities = true;
+            probeMapEntitiesId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapEntitiesValue) ? probeMapEntitiesValue : 0;
+            if (probeMapEntities) i++;
+            probeMapEntitiesFilter = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
             break;
         case "--probe-npc":
             probeNpc = true;
             probeNpcIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse)
+                .ToHashSet();
+            break;
+        case "--probe-quest":
+            probeQuest = true;
+            probeQuestIds = (i + 1 < args.Length ? args[++i] : "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
                 .ToHashSet();
@@ -185,6 +210,15 @@ if (probeTrigger) {
     return;
 }
 
+if (probeTriggerAction) {
+    ProbeTriggerAction(xmlReader, probeTriggerActionName);
+    return;
+}
+
+if (probeMapEntities) {
+    ProbeMapEntities(xmlReader, exportedPath, probeMapEntitiesId, probeMapEntitiesFilter);
+    return;
+}
 if (probeScript) {
     ProbeScript(xmlReader, probeScriptIds);
     return;
@@ -192,6 +226,11 @@ if (probeScript) {
 
 if (probeNpc) {
     ProbeNpc(xmlReader, probeNpcIds);
+    return;
+}
+
+if (probeQuest) {
+    ProbeQuest(xmlReader, probeQuestIds);
     return;
 }
 
@@ -577,6 +616,43 @@ void ProbeTrigger(M2dReader xmlReader, string folder) {
     }
 }
 
+// Dumps every trigger script that invokes the given action/condition name,
+// one line per call site (xblock folder, script file, raw XML snippet), so
+// an action's real argument shapes can be surveyed before implementing it.
+// Matches on the canonical snake_case name after translating the raw
+// localized name the same way the extractor does.
+void ProbeTriggerAction(M2dReader xmlReader, string action) {
+    if (string.IsNullOrEmpty(action)) {
+        Console.WriteLine("usage: --probe-trigger-action <name>  (e.g. set_skill)");
+        return;
+    }
+
+    int hits = 0;
+    foreach (PackFileEntry file in xmlReader.Files.Where(file => file.Name.StartsWith("trigger/"))) {
+        string xml = xmlReader.GetString(file);
+        foreach (string line in xml.Split('\n')) {
+            int nameIdx = line.IndexOf("name=\"");
+            if (nameIdx < 0) continue;
+            int start = nameIdx + "name=\"".Length;
+            int end = line.IndexOf('"', start);
+            if (end < 0) continue;
+            string rawName = line[start..end];
+
+            string translated = TriggerTranslate.ToSnakeCase(TriggerTranslate.TranslateAction(rawName));
+            if (translated != action) {
+                translated = TriggerTranslate.ToSnakeCase(TriggerTranslate.TranslateCondition(rawName));
+            }
+
+            if (translated == action) {
+                string folder = file.Name.Split('/')[1];
+                Console.WriteLine($"{folder}/{Path.GetFileNameWithoutExtension(file.Name)}: {line.Trim()}");
+                hits++;
+            }
+        }
+    }
+    Console.WriteLine($"{hits} call(s) of {action}");
+}
+
 // Dumps raw talk-script XMLs so npc/quest dialogue flows can be inspected
 // without a full ingest: npc scripts live at script/npc/<id>.xml, quest
 // scripts are <quest id="..."> blocks inside the grouped
@@ -617,6 +693,35 @@ void ProbeNpc(M2dReader xmlReader, HashSet<int> ids) {
                 Console.WriteLine($"    {name} (id={sequence.Id})");
             }
         }
+    }
+}
+
+// Dumps a quest's parsed metadata straight from QuestMapper, bypassing our
+// own projection layer, to audit fields like SummonPortal/Dispatch against
+// the raw client data.
+void ProbeQuest(M2dReader xmlReader, HashSet<int> ids) {
+    if (ids.Count == 0) {
+        Console.WriteLine("usage: --probe-quest <id,id>");
+        return;
+    }
+
+    var mapper = new QuestMapper(xmlReader, language);
+    mapper.Process();
+
+    Dictionary<int, QuestMetadata> byId = mapper.Results.ToDictionary(q => q.Id);
+    foreach (int id in ids) {
+        if (!byId.TryGetValue(id, out QuestMetadata? quest)) {
+            Console.WriteLine($"quest {id} not found");
+            continue;
+        }
+
+        Console.WriteLine($"===== quest {id} \"{quest.Name}\" =====");
+        Console.WriteLine($"  StartNpc={quest.Basic.StartNpc} CompleteNpc={quest.Basic.CompleteNpc}");
+        Console.WriteLine($"  SummonPortal={quest.SummonPortal}");
+        Console.WriteLine($"  Dispatch={quest.Dispatch}");
+        Console.WriteLine($"  GoToNpc={quest.GoToNpc}");
+        Console.WriteLine($"  RemoteAccept={quest.RemoteAccept}");
+        Console.WriteLine($"  RemoteComplete={quest.RemoteComplete}");
     }
 }
 
@@ -680,7 +785,10 @@ void ProbeMap(M2dReader xmlReader, string exportedPath) {
         if (e1.Block is Liftable lf) {
             Console.WriteLine($"Liftable uuid={e1.Guid.ToString("N")} item={lf.ItemId} count={lf.ItemStackCount} lifetime={lf.ItemLifetime} finish={lf.FinishTime} regen={lf.RegenCheckTime} pos={lf.Position}");
         }
-    }
+
+        if (e1.Block is Ms2TriggerSkill skill) {
+            Console.WriteLine($"TriggerSkill triggerId={skill.TriggerId} skillId={skill.SkillId} level={skill.Level} visible={skill.Visible} count={skill.Count} pos={skill.Position} rot={skill.Rotation}");
+        }    }
 
     parser.ParseMap(meta.XBlock, entities => {
         foreach (IMapEntity entity in entities) {
@@ -702,6 +810,38 @@ void ProbeMap(M2dReader xmlReader, string exportedPath) {
             }
         }
     });
+}
+
+// Dumps the distinct entity types (and ids) inside a map's xblock so an
+// unrecognized gameplay object can be identified against the flat types
+void ProbeMapEntities(M2dReader xmlReader, string exportedPath, int mapId, string filter) {
+    var mapMapper = new MapMapper(xmlReader, language);
+    mapMapper.Process();
+    MapMetadata? meta = mapMapper.Results.FirstOrDefault(m => m.Id == mapId);
+    if (meta == null) {
+        Console.WriteLine($"map {mapId} not found");
+        return;
+    }
+
+    Console.WriteLine($"map {mapId} -> xblock {meta.XBlock}");
+
+    using var exportedReader = new M2dReader(exportedPath);
+    var index = new FlatTypeIndex(exportedReader);
+    var parser = new XBlockParser(exportedReader, index);
+
+    var types = new SortedDictionary<string, int>();
+    parser.ParseMap(meta.XBlock, entities => {
+        foreach (IMapEntity entity in entities) {
+            string name = entity.GetType().Name;
+            types[name] = types.GetValueOrDefault(name) + 1;
+        }
+    });
+
+    foreach ((string name, int count) in types) {
+        if (string.IsNullOrEmpty(filter) || name.Contains(filter, StringComparison.OrdinalIgnoreCase)) {
+            Console.WriteLine($"{count,4} {name}");
+        }
+    }
 }
 
 void ProbeEffectSource(M2dReader xmlReader) {
