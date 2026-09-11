@@ -66,6 +66,9 @@ public static class SkillProjection {
                 var damage = new EtfMap();
                 damage.Add(A("rate"), attack.Damage == null ? 0.1d : (double) attack.Damage.Rate);
                 damage.Add(A("value"), attack.Damage == null ? 0L : attack.Damage.Value);
+                damage.Add(A("count"), (long) (attack.Damage?.Count ?? 0));
+                damage.Add(A("is_const_damage"), attack.Damage is { IsConstDamage: true });
+                damage.Add(A("damage_by_target_max_hp"), (double) (attack.Damage?.DamageByTargetMaxHp ?? 0f));
                 attackDoc.Add(A("damage"), damage);
 
                 attackDoc.Add(A("cube_magic_path_id"), (long) attack.CubeMagicPathId);
