@@ -46,6 +46,8 @@ public static class MapProjection {
         var triggerBoxes = new List<object?>();
         var triggerSounds = new List<object?>();
         var triggerSkills = new List<object?>();
+        var cubeSkills = new List<object?>();
+        var regionSkills = new List<object?>();
         var breakables = new List<object?>();
         var patrols = new List<object?>();
         var liftables = new List<object?>();
@@ -162,6 +164,25 @@ public static class MapProjection {
                     skillDoc.Add(A("position"), Vec(triggerSkill.Position));
                     skillDoc.Add(A("rotation"), Vec(triggerSkill.Rotation));
                     triggerSkills.Add(skillDoc);
+                    break;
+                case Ms2CubeSkill cubeSkill:
+                    // map cubes carrying a skill (boost lanes, poison water):
+                    // zone effects the server ticks against players inside
+                    var cubeSkillDoc = new EtfMap();
+                    cubeSkillDoc.Add(A("skill_id"), (long) cubeSkill.SkillId);
+                    cubeSkillDoc.Add(A("skill_level"), (long) cubeSkill.Level);
+                    cubeSkillDoc.Add(A("position"), Vec(cubeSkill.Position));
+                    cubeSkillDoc.Add(A("rotation"), Vec(cubeSkill.Rotation));
+                    cubeSkills.Add(cubeSkillDoc);
+                    break;
+                case Ms2RegionSkill regionSkill:
+                    var regionSkillDoc = new EtfMap();
+                    regionSkillDoc.Add(A("skill_id"), (long) regionSkill.SkillId);
+                    regionSkillDoc.Add(A("skill_level"), (long) regionSkill.Level);
+                    regionSkillDoc.Add(A("interval"), (long) regionSkill.Interval);
+                    regionSkillDoc.Add(A("position"), Vec(regionSkill.Position));
+                    regionSkillDoc.Add(A("rotation"), Vec(regionSkill.Rotation));
+                    regionSkills.Add(regionSkillDoc);
                     break;
                 case Breakable breakable:
                     var breakableDoc = new EtfMap();
@@ -282,6 +303,8 @@ public static class MapProjection {
         doc.Add(A("trigger_boxes"), triggerBoxes);
         doc.Add(A("trigger_sounds"), triggerSounds);
         doc.Add(A("trigger_skills"), triggerSkills);
+        doc.Add(A("cube_skills"), cubeSkills);
+        doc.Add(A("region_skills"), regionSkills);
         doc.Add(A("breakables"), breakables);
         doc.Add(A("patrols"), patrols);
         doc.Add(A("liftables"), liftables);

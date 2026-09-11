@@ -200,6 +200,16 @@ public class MapEntityMapper : TypeMapper<MapEntity> {
                             fluidPlaceable.Position,
                             Enum.TryParse(fluid.MapAttribute, out LiquidType liquidType) ? liquidType : LiquidType.none),
                     };
+
+                    // fluid cubes can carry a skill zone (boost/slow lanes,
+                    // hazard water): the zone rides on the cube next to the
+                    // fluid so both the liquid visual and the effect survive
+                    if (fluid is IMS2CubeProp { skillID: > 0, skillLevel: > 0 } fluidSkillCube) {
+                        yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
+                            Block = new Ms2CubeSkill(fluidSkillCube.skillID, (short) fluidSkillCube.skillLevel, fluidSkillCube.Position, fluidSkillCube.Rotation),
+                        };
+                    }
+
                     continue;
                 case IMS2MapProperties { DisableCollision: false, GeneratePhysX: true } physX
                     when entity is IPlaceable physXPlaceable:
@@ -213,6 +223,15 @@ public class MapEntityMapper : TypeMapper<MapEntity> {
                             physXPlaceable.Position + new Vector3(0.5f * size.X, 0.5f * size.Y, size.Z),
                             IsGround: true),
                     };
+
+                    // solid ground cubes can carry a skill zone as well — keep
+                    // the skill alongside the collision volume
+                    if (physX is IMS2CubeProp { skillID: > 0, skillLevel: > 0 } physXSkillCube) {
+                        yield return new MapEntity(xblock, new Guid(entity.EntityId), entity.EntityName) {
+                            Block = new Ms2CubeSkill(physXSkillCube.skillID, (short) physXSkillCube.skillLevel, physXSkillCube.Position, physXSkillCube.Rotation),
+                        };
+                    }
+
                     continue;
                 case IMS2MapProperties mapProperties:
                     switch (mapProperties) {

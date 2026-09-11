@@ -34,6 +34,7 @@ bool probeEffects = false;
 bool probeSkill = false;
 bool probeSource = false;
 bool probeMap = false;
+bool probeCubeSkills = false;
 bool probeTrigger = false;
 bool probeScript = false;
 bool probeNpc = false;
@@ -70,6 +71,9 @@ for (int i = 0; i < args.Length; i++) {
         case "--probe-ticks":
             probeTicks = true;
             break;
+        case "--probe-cubeskills":
+            probeCubeSkills = true;
+            break;
         case "--probe-map":
             probeMap = true;
             probeMapId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapIdValue) ? probeMapIdValue : 0;
@@ -81,6 +85,10 @@ case "--probe-trigger":
 case "--probe-trigger-action":
             probeTriggerAction = true;
             probeTriggerActionName = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+        case "--probe-cubeskills-filter":
+            probeCubeSkills = true;
+            probeMapEntitiesFilter = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
             break;
 case "--probe-map-entities":
             probeMapEntities = true;
@@ -234,8 +242,114 @@ if (probeTriggerAction) {
     return;
 }
 
+if (probeCubeSkills) {
+    string exportedPathCs = Path.Combine(ms2Root, "Resource/Exported.m2d");
+    using var expReaderCs = new M2dReader(exportedPathCs);
+    var indexCs = new FlatTypeIndex(expReaderCs);
+    var parserCs = new XBlockParser(expReaderCs, indexCs);
+
+    var mapMapperCs = new MapMapper(xmlReader, language);
+    mapMapperCs.Process();
+
+    // collect skill ids -> xblock usage, plus per-xblock details for the
+    // wanted ids passed as the filter (comma list); no filter = summary only
+    var usage = new SortedDictionary<int, List<string>>();
+    string[] wanted = probeMapEntitiesFilter.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    foreach (MapMetadata meta in mapMapperCs.Results.DistinctBy(m => m.XBlock)) {
+        var local = new List<(int SkillId, int Level, System.Numerics.Vector3 Pos)>();
+        parserCs.ParseMap(meta.XBlock, entities => {
+            foreach (IMapEntity entity in entities) {
+                if (entity is IMS2CubeProp { skillID: > 0, skillLevel: > 0 } cube) {
+                    if (!usage.TryGetValue(cube.skillID, out var blocks)) {
+                        blocks = [];
+                        usage[cube.skillID] = blocks;
+                    }
+
+                    if (!blocks.Contains(meta.XBlock)) blocks.Add(meta.XBlock);
+                    local.Add((cube.skillID, cube.skillLevel, cube.Position));
+                }
+            }
+        });
+
+        if (local.Count > 0 && wanted.Length > 0) {
+            foreach (var (skillId, level, pos) in local.Where(c => wanted.Contains(c.SkillId.ToString()))) {
+                Console.WriteLine($"[{meta.Id} {meta.Name}] skill {skillId} lvl {level} at ({pos.X},{pos.Y},{pos.Z}) xblock={meta.XBlock}");
+            }
+        }
+    }
+
+    Console.WriteLine("cube-skill usage across all maps:");
+    foreach ((int skillId, var blocks) in usage) {
+        Console.WriteLine($"  skill {skillId}: {blocks.Count} xblock(s): {string.Join(", ", blocks.Take(10))}");
+    }
+
+    return;
+}
+
+if (probeMapEntities && probeMapEntitiesId == 52000066) {
+    // debug: what does the mapper yield for this xblock?
+    string exportedPathM = Path.Combine(ms2Root, "Resource/Exported.m2d");
+    using var expReaderM = new M2dReader(exportedPathM);
+    var indexM = new FlatTypeIndex(expReaderM);
+    var parserM = new XBlockParser(expReaderM, indexM);
+    var mapMapperM = new MapMapper(xmlReader, language);
+    mapMapperM.Process();
+    var metaM = mapMapperM.Results.First(m => m.XBlock == "52000066_qd");
+    var entityMapperM = new MapEntityMapper(new[] { metaM.XBlock }, parserM);
+    entityMapperM.Process();
+    foreach (var g in entityMapperM.Results.GroupBy(e => e.Block.GetType().Name).OrderBy(g => g.Key)) {
+        Console.WriteLine($"{g.Count(),4} {g.Key}");
+        if (g.Key.Contains("Skill") || g.Key.Contains("Fluid")) {
+            foreach (var e in g.Take(3)) Console.WriteLine($"      {e.Block}");
+        }
+    }
+
+    return;
+}
+
 if (probeMapEntities) {
     ProbeMapEntities(xmlReader, exportedPath, probeMapEntitiesId, probeMapEntitiesFilter);
+    return;
+}
+
+if (args.Length > 0 && args[0] == "--probe-archive") {
+    ProbeArchive(xmlReader, args.Length > 1 ? args[1] : "");
+    return;
+}
+
+if (args.Length > 0 && args[0] == "--probe-exported") {
+    string exportedPath2 = System.IO.Path.Combine(ms2Root, "Resource/Exported.m2d");
+    using var expReader = new M2dReader(exportedPath2);
+    ProbeArchive(expReader, args.Length > 1 ? args[1] : "*");
+    return;
+}
+
+if (args.Length > 0 && args[0] == "--probe-object-dump") {
+    string name = args.Length > 1 ? args[1] : "";
+    foreach (PackFileEntry file in xmlReader.Files.Where(file => file.Name == $"object/{name}.xml")) {
+        Console.WriteLine(xmlReader.GetString(file));
+    }
+
+    return;
+}
+
+if (args.Length > 0 && args[0] == "--probe-xblock-dump") {
+    string exportedPath3 = System.IO.Path.Combine(ms2Root, "Resource/Exported.m2d");
+    using var expReader3 = new M2dReader(exportedPath3);
+    string name = args.Length > 1 ? args[1] : "";
+    foreach (PackFileEntry file in expReader3.Files.Where(file => file.Name == $"xblock/{name}.xblock")) {
+        Console.WriteLine(expReader3.GetString(file));
+    }
+
+    return;
+}
+
+if (args.Length > 0 && args[0] == "--probe-archive-dump") {
+    foreach (PackFileEntry file in xmlReader.Files.Where(file => file.Name == (args.Length > 1 ? args[1] : ""))) {
+        Console.WriteLine(xmlReader.GetString(file));
+    }
+
     return;
 }
 if (probeScript) {
@@ -842,6 +956,39 @@ void ProbeMap(M2dReader xmlReader, string exportedPath) {
     });
 }
 
+// Lists archive entries whose path starts with the given prefix (e.g.
+// "trigger/02000083"), so the xblock/trigger layout of a map folder can be
+// inspected without extracting the archives.
+void ProbeArchive(M2dReader xmlReader, string prefix) {
+    if (prefix == "*") {
+        foreach (var group in xmlReader.Files
+                     .Select(file => file.Name.Split('/')[0])
+                     .Distinct()
+                     .OrderBy(name => name)) {
+            Console.WriteLine(group);
+        }
+
+        return;
+    }
+
+    if (prefix.EndsWith("/")) {
+        // list the child name right below this folder level, grouped
+        foreach (var group in xmlReader.Files
+                     .Where(file => file.Name.StartsWith(prefix))
+                     .Select(file => file.Name[prefix.Length..].Split('/')[0])
+                     .Distinct()
+                     .OrderBy(name => name)) {
+            Console.WriteLine(group);
+        }
+
+        return;
+    }
+
+    foreach (PackFileEntry file in xmlReader.Files.Where(file => file.Name.StartsWith(prefix))) {
+        Console.WriteLine(file.Name);
+    }
+}
+
 // Dumps the distinct entity types (and ids) inside a map's xblock so an
 // unrecognized gameplay object can be identified against the flat types
 void ProbeMapEntities(M2dReader xmlReader, string exportedPath, int mapId, string filter) {
@@ -860,10 +1007,35 @@ void ProbeMapEntities(M2dReader xmlReader, string exportedPath, int mapId, strin
     var parser = new XBlockParser(exportedReader, index);
 
     var types = new SortedDictionary<string, int>();
+    var details = new List<(string Name, string Detail)>();
     parser.ParseMap(meta.XBlock, entities => {
         foreach (IMapEntity entity in entities) {
             string name = entity.GetType().Name;
             types[name] = types.GetValueOrDefault(name) + 1;
+
+            bool matches = !string.IsNullOrEmpty(filter) && name.Contains(filter, StringComparison.OrdinalIgnoreCase);
+            if (!matches) {
+                var modelProp = entity.GetType().GetProperty("ModelName");
+                var modelName = modelProp?.GetValue(entity) as string ?? "";
+                matches = modelName.Contains(filter, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (matches) {
+                string detail = entity.EntityName;
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+                foreach (var member in entity.GetType().GetProperties(flags).Cast<System.Reflection.MemberInfo>()
+                             .Concat(entity.GetType().GetFields(flags).Cast<System.Reflection.MemberInfo>())) {
+                    if (member.Name is "Position" or "Rotation" or "EntityId" or "EntityName" or "Entries") continue;
+                    object? value = (member as System.Reflection.PropertyInfo)?.GetValue(entity) ?? (member as System.Reflection.FieldInfo)?.GetValue(entity);
+                    if (value != null && !string.Equals(value.ToString(), string.Empty) && value.ToString() != "0") detail += $" {member.Name}={value}";
+                }
+
+                System.Reflection.PropertyInfo? pos = entity.GetType().GetProperty("Position", flags);
+                object? position = pos?.GetValue(entity) ?? entity.GetType().GetField("Position", flags)?.GetValue(entity);
+                if (position != null) detail = $"pos={position} {detail}";
+
+                details.Add((name, detail));
+            }
         }
     });
 
@@ -871,6 +1043,10 @@ void ProbeMapEntities(M2dReader xmlReader, string exportedPath, int mapId, strin
         if (string.IsNullOrEmpty(filter) || name.Contains(filter, StringComparison.OrdinalIgnoreCase)) {
             Console.WriteLine($"{count,4} {name}");
         }
+    }
+
+    foreach ((string name, string detail) in details) {
+        Console.WriteLine($"  [{name}] {detail}");
     }
 }
 

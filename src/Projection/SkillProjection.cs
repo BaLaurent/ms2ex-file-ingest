@@ -70,6 +70,19 @@ public static class SkillProjection {
 
                 attackDoc.Add(A("cube_magic_path_id"), (long) attack.CubeMagicPathId);
 
+                // hit volume for the attack. Region-buff boxes are centered on
+                // the anchor point; cylinders use radius = distance.
+                var range = new EtfMap();
+                range.Add(A("type"), (long) attack.Range.Type);
+                range.Add(A("distance"), (double) attack.Range.Distance);
+                range.Add(A("height"), (double) attack.Range.Height);
+                range.Add(A("width"), (double) attack.Range.Width);
+                range.Add(A("range_add_x"), (double) attack.Range.RangeAdd.X);
+                range.Add(A("range_add_y"), (double) attack.Range.RangeAdd.Y);
+                range.Add(A("range_add_z"), (double) attack.Range.RangeAdd.Z);
+                range.Add(A("apply_target"), (long) attack.Range.ApplyTarget);
+                attackDoc.Add(A("range"), range);
+
                 // splash tick interval read via attacks[].skills[].splash.interval
                 var skills = new List<object?>();
                 foreach (SkillEffectMetadata effect in attack.Skills ?? []) {
