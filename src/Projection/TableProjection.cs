@@ -46,6 +46,7 @@ public static class TableProjection {
             FishingRodTable fishingRod => Wrap(ProjectFishingRod(fishingRod)),
             GuildTable guild => Wrap(ProjectGuild(guild)),
             PremiumClubTable premiumClub => Wrap(ProjectPremiumClub(premiumClub)),
+            GachaInfoTable gachaInfo => Wrap(ProjectGachaInfo(gachaInfo)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -257,6 +258,24 @@ public static class TableProjection {
         table.Add(A("items"), items);
         table.Add(A("packages"), packages);
         return table;
+    }
+
+    private static EtfMap ProjectGachaInfo(GachaInfoTable table) {
+        var entries = new EtfMap();
+
+        foreach ((int id, GachaInfoTable.Entry entry) in table.Entries) {
+            var projected = new EtfMap();
+            projected.Add(A("random_box_group"), (long) entry.RandomBoxGroup);
+            projected.Add(A("drop_box_id"), (long) entry.DropBoxId);
+            projected.Add(A("shop_id"), (long) entry.ShopId);
+            projected.Add(A("coin_item_id"), (long) entry.CoinItemId);
+            projected.Add(A("coin_item_amount"), (long) entry.CoinItemAmount);
+            entries.Add(id.ToString(), projected);
+        }
+
+        var result = new EtfMap();
+        result.Add(A("entries"), entries);
+        return result;
     }
 
     private static EtfMap ProjectMagicPath(MagicPathTable magicPath) {
