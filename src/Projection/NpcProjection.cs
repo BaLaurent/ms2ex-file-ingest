@@ -13,12 +13,28 @@ public static class NpcProjection {
         var doc = new EtfMap();
         doc.Add(A("id"), (long) npc.Id);
 
+        // AI script path from the client's ai XML set (consumed by the game
+        // server's AI decision trees)
+        doc.Add(A("ai_path"), npc.AiPath ?? "");
+
         var basic = new EtfMap();
         basic.Add(A("friendly"), (long) npc.Basic.Friendly);
         basic.Add(A("class"), (long) npc.Basic.Class);
         basic.Add(A("level"), (long) npc.Basic.Level);
         basic.Add(A("custom_exp"), (long) npc.Basic.CustomExp);
         doc.Add(A("basic"), basic);
+
+        // aggro sight ranges (client units): sight bands for target
+        // acquisition, last_sight for keeping an existing target
+        var distance = new EtfMap();
+        distance.Add(A("avoid"), (double) npc.Distance.Avoid);
+        distance.Add(A("sight"), (double) npc.Distance.Sight);
+        distance.Add(A("sight_height_up"), (double) npc.Distance.SightHeightUp);
+        distance.Add(A("sight_height_down"), (double) npc.Distance.SightHeightDown);
+        distance.Add(A("last_sight_radius"), (double) npc.Distance.LastSightRadius);
+        distance.Add(A("last_sight_height_up"), (double) npc.Distance.LastSightHeightUp);
+        distance.Add(A("last_sight_height_down"), (double) npc.Distance.LastSightHeightDown);
+        doc.Add(A("distance"), distance);
 
         if (npc.DropInfo != null) {
             var dropInfo = new EtfMap();
@@ -42,6 +58,18 @@ public static class NpcProjection {
         var model = new EtfMap();
         model.Add(A("name"), npc.Model.Name);
         doc.Add(A("model"), model);
+
+        // body capsule used for box detection against moving npcs
+        var capsule = new EtfMap();
+        capsule.Add(A("radius"), (double) npc.Property.Capsule.Radius);
+        capsule.Add(A("height"), (double) npc.Property.Capsule.Height);
+        doc.Add(A("capsule"), capsule);
+
+        // patrol movement speeds (units/second) per approach animation
+        var action = new EtfMap();
+        action.Add(A("walk_speed"), (double) npc.Action.WalkSpeed);
+        action.Add(A("run_speed"), (double) npc.Action.RunSpeed);
+        doc.Add(A("action"), action);
 
         var stat = new EtfMap();
         stat.Add(A("stats"), StatMap(npc.Stat.Stats, attr => ToSnake(attr.ToString())));
