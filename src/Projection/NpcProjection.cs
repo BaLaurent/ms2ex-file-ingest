@@ -57,6 +57,10 @@ public static class NpcProjection {
 
         var model = new EtfMap();
         model.Add(A("name"), npc.Model.Name);
+        // model animation playback factor: the game server scales sequence
+        // playback by it and reports the rate to the client so the walk
+        // cycle stays synced with the ground speed
+        model.Add(A("ani_speed"), (double) npc.Model.AniSpeed);
         doc.Add(A("model"), model);
 
         // body capsule used for box detection against moving npcs
