@@ -86,7 +86,23 @@ public class NavMeshMapper {
         2,
         2,
         3,
-        4,
+        0,
+        1,
+        0,
+        6,
+        6,
+        0,
+        3,
+        0,
+        1,
+        2,
+        // bottom face
+        11,
+        10,
+        9,
+        9,
+        8,
+        11,
     ];
 
     // (xblock, navmesh bytes) pairs collected during Map()
