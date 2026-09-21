@@ -52,6 +52,7 @@ string probeNavmeshQuery = "";
 bool probeQuest = false;
 bool runNavmesh = true;
 string navmeshXblocks = "";
+Dictionary<string, Maple2.Model.Metadata.MapMetadata> mapsByXBlock = new();
 int probeMapId = 0;
 string probeTriggerFolder = "";
 bool probeTriggerAction = false;
@@ -599,12 +600,12 @@ async Task GenerateNavmeshes() {
     var index = new FlatTypeIndex(exportedReader);
     var parser = new XBlockParser(exportedReader, index);
 
+    // the default set follows map.xml, exactly like the reference: only
+    // xblocks a map.xml entry references get a navmesh. A targeted list
+    // limits the run to those xblocks; the hash sidecars keep re-runs
+    // incremental
     string[] requested = navmeshXblocks.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    // a null set means every map xblock gets a navmesh (the default); a
-    // targeted list limits the run. movement rides the navmesh or it does
-    // not happen, so complete coverage is the goal — the hash sidecars keep
-    // re-runs incremental
-    HashSet<string>? xblocks = requested is ["all"] or [] ? null : requested.ToHashSet();
+    HashSet<string>? xblocks = requested is [] ? mapsByXBlock.Keys.ToHashSet() : requested.ToHashSet();
 
     var mapper = new NavMeshMapper(parser, xblocks, sink);
     await mapper.SaveAsync();
@@ -614,7 +615,7 @@ async Task IngestMaps() {
     var mapMapper = new MapMapper(xmlReader, language);
     mapMapper.Process();
 
-    Dictionary<string, MapMetadata> mapsByXBlock =
+    mapsByXBlock =
         mapMapper.Results.GroupBy(metadata => metadata.XBlock).ToDictionary(group => group.Key, group => group.First());
 
     using var exportedReader = new M2dReader(exportedPath);
