@@ -194,7 +194,9 @@ public class NavMeshMapper {
     // index lists of up to nvp vertices; project exactly those fields.
     private static EtfMap SerializeNavMesh(DtNavMesh navMesh) {
         var tiles = new List<object?>();
-        int tileCount = navMesh.GetTileCount();
+        // reader-loaded meshes report 0 from GetTileCount; the tile array
+        // is sized by max tiles and empty slots are skipped below
+        int tileCount = navMesh.GetMaxTiles();
         for (int i = 0; i < tileCount; i++) {
             DtMeshTile? tile = navMesh.GetTile(i);
             if (tile == null || tile.data == null || tile.data.verts == null || tile.data.polys == null) {
@@ -217,9 +219,40 @@ public class NavMeshMapper {
                 polys.Add(indices);
             }
 
+            // the detail mesh is the height patch recast bakes to follow the
+            // source collision inside each polygon — walkable heights must be
+            // sampled from it, not from the simplified polygon corners
+            var detailMeshes = new List<object?>();
+            if (data.detailMeshes != null) {
+                for (int d = 0; d < data.detailMeshes.Length; d++) {
+                    DtPolyDetail pd = data.detailMeshes[d];
+                    var patch = new EtfMap();
+                    patch.Add(A("vert_base"), (long) pd.vertBase);
+                    patch.Add(A("tri_base"), (long) pd.triBase);
+                    patch.Add(A("vert_count"), (long) pd.vertCount);
+                    patch.Add(A("tri_count"), (long) pd.triCount);
+                    detailMeshes.Add(patch);
+                }
+            }
+
+            byte[] detailVertsBytes = new byte[data.detailVerts == null ? 0 : data.detailVerts.Length * sizeof(float)];
+            if (data.detailVerts != null) {
+                Buffer.BlockCopy(data.detailVerts, 0, detailVertsBytes, 0, detailVertsBytes.Length);
+            }
+
+            byte[] detailTrisBytes = new byte[data.detailTris == null ? 0 : data.detailTris.Length];
+            if (data.detailTris != null) {
+                for (int t = 0; t < data.detailTris.Length; t++) {
+                    detailTrisBytes[t] = (byte) data.detailTris[t];
+                }
+            }
+
             var tileDoc = new EtfMap();
             tileDoc.Add(A("verts"), vertBytes);
             tileDoc.Add(A("polys"), polys);
+            tileDoc.Add(A("detail_verts"), detailVertsBytes);
+            tileDoc.Add(A("detail_meshes"), detailMeshes);
+            tileDoc.Add(A("detail_tris"), detailTrisBytes);
             tiles.Add(tileDoc);
         }
 
@@ -234,6 +267,16 @@ public class NavMeshMapper {
 
     private MeshResult GenerateNavMesh(string xblock, IEnumerable<IMapEntity> entities) {
         if (NavmeshHash.HasValidHash(xblock)) {
+            // the mesh is unchanged, but its projected document must still
+            // reach the sink so projection updates do not require a rebuild
+            string navmeshFilePath = Path.Combine(Paths.NAVMESH_DIR, $"{xblock}.navmesh");
+
+            using (FileStream fs = new FileStream(navmeshFilePath, FileMode.Open, FileAccess.Read)) {
+                using BinaryReader br = new BinaryReader(fs);
+                DtNavMesh existing = new DtMeshSetReader().Read(br, DotRecastHelper.VERTS_PER_POLY);
+                navmeshDocs.Add(new KeyValuePair<string, byte[]>(xblock, EtfWriter.Encode(SerializeNavMesh(existing))));
+            }
+
             return MeshResult.Skipped;
         }
 
