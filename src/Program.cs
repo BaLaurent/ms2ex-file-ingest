@@ -1,4 +1,13 @@
+using DotRecast.Core.Numerics;
+using DotRecast.Detour;
+using DotRecast.Detour.Crowd;
+using DotRecast.Detour.Io;
+using DotRecast.Recast;
+using DotRecast.Recast.Toolset;
+using DotRecast.Recast.Toolset.Builder;
 using Maple2.Tools;
+using Maple2.Tools.DotRecast;
+using System.Numerics;
 using Maple2.Tools.Extensions;
 using System.Diagnostics;
 using System.Globalization;
@@ -38,6 +47,8 @@ bool probeCubeSkills = false;
 bool probeTrigger = false;
 bool probeScript = false;
 bool probeNpc = false;
+string probeNavmeshFile = "";
+string probeNavmeshQuery = "";
 bool probeQuest = false;
 bool runNavmesh = true;
 string navmeshXblocks = "";
@@ -102,6 +113,11 @@ case "--probe-map-entities":
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
                 .ToHashSet();
+            break;
+        case "--probe-navmesh":
+            // coverage probe: --probe-navmesh <file.navmesh> <x> <y> <z> (server units)
+            probeNavmeshFile = i + 1 < args.Length ? args[++i] : "";
+            probeNavmeshQuery = i + 1 < args.Length ? args[++i] : "";
             break;
         case "--probe-quest":
             probeQuest = true;
@@ -172,6 +188,43 @@ if (!File.Exists(xmlPath)) {
 if (!File.Exists(serverPath)) {
     throw new FileNotFoundException($"Could not find Server.m2d at: {serverPath}\n" +
                                     "You can download this file from here: https://github.com/Zintixx/MapleStory2-XML/releases/latest");
+}
+
+if (probeNavmeshFile != "") {
+    float[] q = probeNavmeshQuery
+        .Split(',', StringSplitOptions.RemoveEmptyEntries)
+        .Select(float.Parse)
+        .ToArray();
+
+    using FileStream fs = new FileStream(probeNavmeshFile, FileMode.Open, FileAccess.Read);
+    using BinaryReader br = new BinaryReader(fs);
+    DtNavMesh navMesh = new DtMeshSetReader().Read(br, DotRecastHelper.VERTS_PER_POLY);
+
+    RcVec3f center = DotRecastHelper.ToNavMeshSpace(new Vector3(q[0], q[1], q[2]));
+    Console.WriteLine(
+        $"query (server {q[0]}, {q[1]}, {q[2]}) -> navmesh ({center.X:F2}, {center.Y:F2}, {center.Z:F2})");
+
+    // the reference's own nearest-poly query, with the same box the
+    // server's snap uses (2m across, 4m of height tolerance)
+    DtNavMeshQuery query = new(navMesh);
+    RcVec3f extents = new(2f, 4f, 2f);
+    DtQueryDefaultFilter filter = new(
+        SampleAreaModifications.SAMPLE_POLYFLAGS_ALL,
+        SampleAreaModifications.SAMPLE_POLYFLAGS_DISABLED,
+        [1f, 10f, 1f, 1f, 2f, 1.5f]);
+
+    DtStatus status = query.FindNearestPoly(
+        center, extents, filter, out long nearestRef, out RcVec3f nearestPt, out _);
+
+    if (!status.Failed() && nearestRef != 0) {
+        Vector3 snapped = DotRecastHelper.FromNavMeshSpace(nearestPt);
+        Console.WriteLine(
+            $"nearest poly: ref={nearestRef} snapped (server {snapped.X:F1}, {snapped.Y:F1}, {snapped.Z:F1})");
+    } else {
+        Console.WriteLine("nearest poly: none within the query box");
+    }
+
+    return;
 }
 
 bool hasExported = File.Exists(exportedPath);
