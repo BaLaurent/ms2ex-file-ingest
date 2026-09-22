@@ -176,8 +176,20 @@ public class NavMeshMapper {
         }
     }
 
-    // pushes every generated navmesh into the storage set; call after Map()
+    // pushes every generated navmesh into the storage set; call after Map().
+    // the full Detour mesh-set binaries sink under their own set — the
+    // game server loads them natively — while the flat ETF documents keep
+    // serving inspection tooling
     public async Task SaveAsync() {
+        if (navmeshEntries.Count > 0) {
+            uint binaryChecksum = 0;
+            foreach ((_, byte[] value) in navmeshEntries) {
+                binaryChecksum = Force.Crc32.Crc32CAlgorithm.Append(binaryChecksum, value);
+            }
+
+            await sink.WriteAsync("navmesh_bin", navmeshEntries, binaryChecksum);
+        }
+
         if (navmeshDocs.Count == 0) {
             return;
         }
@@ -272,6 +284,9 @@ public class NavMeshMapper {
             string navmeshFilePath = Path.Combine(Paths.NAVMESH_DIR, $"{xblock}.navmesh");
 
             using (FileStream fs = new FileStream(navmeshFilePath, FileMode.Open, FileAccess.Read)) {
+                byte[] navmeshBytes = System.IO.File.ReadAllBytes(navmeshFilePath);
+                navmeshEntries.Add(new KeyValuePair<string, byte[]>(xblock, navmeshBytes));
+
                 using BinaryReader br = new BinaryReader(fs);
                 DtNavMesh existing = new DtMeshSetReader().Read(br, DotRecastHelper.VERTS_PER_POLY);
                 navmeshDocs.Add(new KeyValuePair<string, byte[]>(xblock, EtfWriter.Encode(SerializeNavMesh(existing))));
