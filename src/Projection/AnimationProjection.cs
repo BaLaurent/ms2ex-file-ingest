@@ -10,7 +10,12 @@ public static class AnimationProjection {
 
         var sequences = new EtfMap();
         foreach ((string name, AnimationSequenceMetadata sequence) in metadata.Sequences) {
-            sequences.Add(A(name), (long) sequence.Id);
+            var seq = new EtfMap();
+            seq.Add(A("id"), (long) sequence.Id);
+            // natural playback length in seconds; scripted one-shot emotions
+            // play for this long before reverting to idle
+            seq.Add(A("time"), (double) sequence.Time);
+            sequences.Add(A(name), seq);
         }
 
         doc.Add(A("sequences"), sequences);
