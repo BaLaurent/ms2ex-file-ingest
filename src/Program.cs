@@ -39,6 +39,7 @@ CultureInfo.CurrentCulture = new CultureInfo("en-US");
 bool dropData = false;
 bool dryRun = false;
 bool probeTicks = false;
+bool probeAnimation = false;
 bool probeEffects = false;
 bool probeSkill = false;
 bool probeSource = false;
@@ -65,6 +66,7 @@ HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
 HashSet<int> probeScriptIds = [];
 HashSet<int> probeNpcIds = [];
+string probeAnimationModel = "";
 HashSet<int> probeQuestIds = [];
 string? dryRunDir = null;
 
@@ -149,6 +151,10 @@ case "--probe-map-entities":
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
                 .ToHashSet();
+            break;
+        case "--probe-animation":
+            probeAnimation = true;
+            probeAnimationModel = args[i + 1] ?? "";
             break;
         case "--probe-skill":
             probeSkill = true;
@@ -263,6 +269,11 @@ if (probeInstanceField) {
             $"save={instanceField.isSaveField} npcStatFactor={instanceField.npcStatFactorID}");
     }
 
+    return;
+}
+
+if (probeAnimation) {
+    ProbeAnimation(xmlReader);
     return;
 }
 
@@ -742,6 +753,31 @@ void ProbeEffects(M2dReader xmlReader) {
         Console.WriteLine($"dot: {(e.Dot?.Damage == null ? "none" : $"damage(type={e.Dot.Damage.Type} elem={e.Dot.Damage.Element} rate={e.Dot.Damage.Rate} hp={e.Dot.Damage.HpValue} const={e.Dot.Damage.IsConstDamage} notKill={e.Dot.Damage.NotKill})")}{(e.Dot?.Buff == null ? "" : $" buff(id={e.Dot.Buff.Id}@{e.Dot.Buff.Level} target={e.Dot.Buff.Target})")}");
         Console.WriteLine($"skills: {Effects(e.Skills)} tickSkills: {Effects(e.TickSkills)} recovery: {e.Recovery} shield: {e.Shield}");
         Console.WriteLine();
+    }
+}
+
+void ProbeAnimation(M2dReader xmlReader) {
+    var mapper = new AnimationMapper(xmlReader);
+    mapper.Process();
+
+    AnimationMetadata? animation =
+        mapper.Results.FirstOrDefault(entry => entry.Model == probeAnimationModel);
+
+    if (animation is null) {
+        Console.WriteLine($"no animation for model {probeAnimationModel}");
+        return;
+    }
+
+    foreach ((string name, AnimationSequenceMetadata sequence) in animation.Sequences) {
+        var names = sequence.Keys.Select(key => key.Name).ToList();
+        var duplicates = names.GroupBy(n => n).Where(group => group.Count() > 1)
+            .Select(group => $"{group.Key} x{group.Count()}")
+            .ToList();
+
+        Console.WriteLine($"{name}: {names.Count} keys, {duplicates.Count} duplicate names");
+        foreach (string duplicate in duplicates) {
+            Console.WriteLine($"    {duplicate}");
+        }
     }
 }
 

@@ -16,9 +16,16 @@ public static class AnimationProjection {
             // play for this long before reverting to idle
             seq.Add(A("time"), (double) sequence.Time);
             // named keyframes and their time in seconds: skill attacks fire
-            // at the keyframe their point name resolves to
+            // at the keyframe their point name resolves to. Keyframe names
+            // repeat (effect steps fire the same name several times), and a
+            // named attack point reads its first occurrence
             var keys = new EtfMap();
+            var seenKeys = new HashSet<string>();
             foreach (AnimationKey key in sequence.Keys) {
+                if (!seenKeys.Add(key.Name)) {
+                    continue;
+                }
+
                 keys.Add(A(key.Name), (double) key.Time);
             }
 

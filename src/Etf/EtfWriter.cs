@@ -282,6 +282,18 @@ public static class EtfWriter {
 
     private static void WriteMapPairs(MemoryStream stream, IEnumerable<(object key, object? value)> pairs) {
         var list = pairs.ToList();
+        // Erlang maps cannot hold duplicate keys: binary_to_term rejects a
+        // MAP_EXT whose keys repeat, which would crash the reader on load.
+        // Source data does produce repeated keys (animation keyframes reuse
+        // names), so keep the first occurrence of each key and drop the rest.
+        list = list
+            .Select((pair, index) => (pair, index))
+            .GroupBy(entry => entry.pair.key)
+            .Select(group => group.First())
+            .OrderBy(entry => entry.index)
+            .Select(entry => entry.pair)
+            .ToList();
+
         // OTP 28 encodes maps as tag 116 with a uint32 arity and rejects the
         // legacy uint16 form, even without [:safe]. Match that layout since
         // ms2ex runs on modern OTP.
