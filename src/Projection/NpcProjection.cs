@@ -69,10 +69,20 @@ public static class NpcProjection {
         capsule.Add(A("height"), (double) npc.Property.Capsule.Height);
         doc.Add(A("capsule"), capsule);
 
-        // patrol movement speeds (units/second) per approach animation
+        // patrol movement speeds (units/second) per approach animation, the
+        // idle wander radius around the spawn point, and the weighted idle
+        // routine list (Idle_*/Bore_*/Walk_*/Run_* entries with probabilities)
         var action = new EtfMap();
+        action.Add(A("rotate_speed"), (double) npc.Action.RotateSpeed);
         action.Add(A("walk_speed"), (double) npc.Action.WalkSpeed);
         action.Add(A("run_speed"), (double) npc.Action.RunSpeed);
+        action.Add(A("move_area"), (long) npc.Action.MoveArea);
+        action.Add(A("actions"), List(npc.Action.Actions, routine => {
+            var entry = new EtfMap();
+            entry.Add(A("name"), routine.Name);
+            entry.Add(A("probability"), (long) routine.Probability);
+            return (object?) entry;
+        }));
         doc.Add(A("action"), action);
 
         var stat = new EtfMap();
