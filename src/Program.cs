@@ -706,7 +706,7 @@ void ProbeSkills(M2dReader xmlReader) {
                 var mp = motion.MotionProperty;
                 Console.WriteLine($"    motion: seq={mp.SequenceName} speed={mp.SequenceSpeed} move={mp.MoveDistance} faceTarget={mp.FaceTarget}");
                 foreach (var attack in motion.Attacks ?? []) {
-                    Console.WriteLine($"    attack: rate={attack.Damage?.Rate} value={attack.Damage?.Value} count={attack.Damage?.Count} cubePath={attack.CubeMagicPathId} targetCount={attack.TargetCount}");
+                    Console.WriteLine($"    attack: rate={attack.Damage?.Rate} value={attack.Damage?.Value} count={attack.Damage?.Count} cubePath={attack.CubeMagicPathId} path={attack.MagicPathId} overlap={attack.Arrow?.Overlap} targetCount={attack.TargetCount}");
                     Console.WriteLine($"      skills=[{Effects(attack.Skills ?? [])}]");
                     Console.WriteLine($"      skillsOnDamage=[{Effects(attack.SkillsOnDamage ?? [])}]");
                 }

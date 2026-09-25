@@ -73,6 +73,15 @@ public static class SkillProjection {
 
                 attackDoc.Add(A("cube_magic_path_id"), (long) attack.CubeMagicPathId);
 
+                // projectile flight: the magic path segments the client
+                // renders, and whether the projectile homes to the target
+                attackDoc.Add(A("magic_path_id"), (long) attack.MagicPathId);
+                if (attack.Arrow != null) {
+                    var arrow = new EtfMap();
+                    arrow.Add(A("overlap"), attack.Arrow.Overlap);
+                    attackDoc.Add(A("arrow"), arrow);
+                }
+
                 // hit volume for the attack. Region-buff boxes are centered on
                 // the anchor point; cylinders use radius = distance.
                 var range = new EtfMap();
