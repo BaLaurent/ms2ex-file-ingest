@@ -15,6 +15,14 @@ public static class AnimationProjection {
             // natural playback length in seconds; scripted one-shot emotions
             // play for this long before reverting to idle
             seq.Add(A("time"), (double) sequence.Time);
+            // named keyframes and their time in seconds: skill attacks fire
+            // at the keyframe their point name resolves to
+            var keys = new EtfMap();
+            foreach (AnimationKey key in sequence.Keys) {
+                keys.Add(A(key.Name), (double) key.Time);
+            }
+
+            seq.Add(A("keys"), keys);
             sequences.Add(A(name), seq);
         }
 

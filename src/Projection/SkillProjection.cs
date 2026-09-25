@@ -71,6 +71,8 @@ public static class SkillProjection {
                 damage.Add(A("damage_by_target_max_hp"), (double) (attack.Damage?.DamageByTargetMaxHp ?? 0f));
                 attackDoc.Add(A("damage"), damage);
 
+                // the animation keyframe this attack fires at
+                attackDoc.Add(A("point"), attack.Point ?? "");
                 attackDoc.Add(A("cube_magic_path_id"), (long) attack.CubeMagicPathId);
 
                 // projectile flight: the magic path segments the client
