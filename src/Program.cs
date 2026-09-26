@@ -23,6 +23,7 @@ using Maple2.File.Ingest.Utils;
 using Maple2.File.IO;
 using Maple2.File.IO.Crypto.Common;
 using Maple2.File.Parser;
+using Maple2.File.Parser.Xml.Table;
 using Maple2.File.Parser.Flat;
 using Maple2.File.Parser.MapXBlock;
 using Maple2.File.Parser.Xml.Table.Server;
@@ -64,6 +65,8 @@ int probeMapEntitiesId = 0;
 string probeMapEntitiesFilter = "";
 HashSet<int> probeEffectIds = [];
 HashSet<int> probeSkillIds = [];
+bool probeMagicPath = false;
+HashSet<long> probeMagicPathIds = [];
 HashSet<int> probeScriptIds = [];
 HashSet<int> probeNpcIds = [];
 string probeAnimationModel = "";
@@ -161,6 +164,13 @@ case "--probe-map-entities":
             probeSkillIds = (i + 1 < args.Length ? args[++i] : "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(int.Parse)
+                .ToHashSet();
+            break;
+        case "--probe-magicpath":
+            probeMagicPath = true;
+            probeMagicPathIds = (i + 1 < args.Length ? args[++i] : "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(long.Parse)
                 .ToHashSet();
             break;
         case "--probe-source":
@@ -289,6 +299,11 @@ if (probeEffects) {
 
 if (probeSkill) {
     ProbeSkills(xmlReader);
+    return;
+}
+
+if (probeMagicPath) {
+    ProbeMagicPaths(xmlReader, language);
     return;
 }
 
@@ -724,6 +739,37 @@ void ProbeSkills(M2dReader xmlReader) {
             }
         }
         Console.WriteLine();
+    }
+}
+
+void ProbeMagicPaths(M2dReader xmlReader, string lang) {
+    var parser = new TableParser(xmlReader, lang);
+    if (probeMagicPathIds.Count == 0) {
+        var dist = new SortedDictionary<int, int>();
+        var multi = 0;
+        var traced = 0;
+        foreach ((long _, MagicType t) in parser.ParseMagicPath()) {
+            foreach (var m in t.move) {
+                int look = Convert.ToInt32(m.lookAtType);
+                dist[look] = dist.GetValueOrDefault(look) + 1;
+                if (m.traceTargetDuration > 0 || (bool) m.traceTargetOffsetPos) traced++;
+            }
+            if (t.move.Count > 1) multi++;
+        }
+        Console.WriteLine($"segments by lookAtType: {string.Join(", ", dist.Select(kv => $"{kv.Key}={kv.Value}"))}");
+        Console.WriteLine($"paths with trace config: {traced}, multi-segment paths: {multi}");
+        return;
+    }
+    foreach ((long id, MagicType type) in parser.ParseMagicPath().OrderBy(t => t.Id)) {
+        if (!probeMagicPathIds.Contains(id)) continue;
+        Console.WriteLine($"--- magic path {id}: {type.move.Count} segment(s) ---");
+        foreach (var m in type.move) {
+            var fields = m.GetType().GetFields().OrderBy(f => f.Name).ToArray();
+            foreach (var field in fields) {
+                Console.WriteLine($"  {field.Name} = {field.GetValue(m)}");
+            }
+            Console.WriteLine();
+        }
     }
 }
 

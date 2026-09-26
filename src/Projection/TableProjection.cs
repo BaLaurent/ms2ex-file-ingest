@@ -287,6 +287,7 @@ public static class TableProjection {
                 pathDoc.Add(A("align"), path.Align);
                 pathDoc.Add(A("align_height"), (long) path.AlignHeight);
                 pathDoc.Add(A("rotate?"), path.Rotate);
+                pathDoc.Add(A("look_at_type"), (long) path.LookAtType);
                 pathDoc.Add(A("ignore_adjust"), path.IgnoreAdjust);
                 pathDoc.Add(A("direction"), VecF(path.Direction));
                 pathDoc.Add(A("fire_offset"), VecF(path.FireOffset));
