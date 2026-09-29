@@ -52,6 +52,7 @@ public static class MapProjection {
         var patrols = new List<object?>();
         var liftables = new List<object?>();
         var liftableTargets = new List<object?>();
+        var objectWeapons = new List<object?>();
         var regionSpawns = new Dictionary<int, Ms2RegionSpawn>();
         var fluids = new List<Ms2Fluid>();
         var collisions = new List<Ms2Collision>();
@@ -215,6 +216,19 @@ public static class MapProjection {
                     targetDoc.Add(A("target"), (long) target.LiftableTarget);
                     liftableTargets.Add(targetDoc);
                     break;
+                case ObjectWeapon objectWeapon:
+                    var objectWeaponDoc = new EtfMap();
+                    objectWeaponDoc.Add(A("item_ids"), List(objectWeapon.ItemIds, id => (long) id));
+                    objectWeaponDoc.Add(A("respawn_tick"), (long) objectWeapon.RespawnTick);
+                    objectWeaponDoc.Add(A("active_distance"), objectWeapon.ActiveDistance);
+                    objectWeaponDoc.Add(A("position"), Vec(objectWeapon.Position));
+                    objectWeaponDoc.Add(A("rotation"), Vec(objectWeapon.Rotation));
+                    objectWeaponDoc.Add(A("spawn_npc_id"), (long) objectWeapon.SpawnNpcId);
+                    objectWeaponDoc.Add(A("spawn_npc_count"), (long) objectWeapon.SpawnNpcCount);
+                    objectWeaponDoc.Add(A("spawn_npc_rate"), objectWeapon.SpawnNpcRate);
+                    objectWeaponDoc.Add(A("spawn_npc_life_tick"), (long) objectWeapon.SpawnNpcLifeTick);
+                    objectWeapons.Add(objectWeaponDoc);
+                    break;
                 case MS2PatrolData patrol:
                     var wayPoints = new List<object?>();
                     foreach (MS2WayPoint wayPoint in patrol.WayPoints) {
@@ -306,6 +320,7 @@ public static class MapProjection {
         doc.Add(A("patrols"), patrols);
         doc.Add(A("liftables"), liftables);
         doc.Add(A("liftable_target_boxes"), liftableTargets);
+        doc.Add(A("object_weapons"), objectWeapons);
         doc.Add(A("mob_gates"), MobGates(mobGates, meshesById));
 
         return doc;

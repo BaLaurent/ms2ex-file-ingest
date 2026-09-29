@@ -57,6 +57,8 @@ public static class ItemProjection {
         doc.Add(A("function_parameters"), string.IsNullOrEmpty(item.Function?.Parameters) ? null : item.Function!.Parameters);
         doc.Add(A("skill_id"), item.Skill == null ? null : (long) item.Skill.Id);
         doc.Add(A("skill_level"), item.Skill == null ? null : (long) item.Skill.Level);
+        doc.Add(A("skill_weapon_id"), item.Skill == null ? null : (long) item.Skill.WeaponId);
+        doc.Add(A("skill_weapon_level"), item.Skill == null ? null : (long) item.Skill.WeaponLevel);
         doc.Add(A("additional_effects"), List(item.AdditionalEffects, effect => new EtfMap {
             { A("id"), (long) effect.Id },
             { A("level"), (long) effect.Level },
