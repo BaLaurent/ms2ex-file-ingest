@@ -85,15 +85,22 @@ public static class SkillProjection {
                 }
 
                 // hit volume for the attack. Region-buff boxes are centered on
-                // the anchor point; cylinders use radius = distance.
+                // the anchor point; cylinders use radius = distance. Frustums
+                // narrow from width to end width over the distance
                 var range = new EtfMap();
                 range.Add(A("type"), (long) attack.Range.Type);
                 range.Add(A("distance"), (double) attack.Range.Distance);
                 range.Add(A("height"), (double) attack.Range.Height);
                 range.Add(A("width"), (double) attack.Range.Width);
+                range.Add(A("end_width"), (double) attack.Range.EndWidth);
+                range.Add(A("rotate_z_degree"), (double) attack.Range.RotateZDegree);
                 range.Add(A("range_add_x"), (double) attack.Range.RangeAdd.X);
                 range.Add(A("range_add_y"), (double) attack.Range.RangeAdd.Y);
                 range.Add(A("range_add_z"), (double) attack.Range.RangeAdd.Z);
+                range.Add(A("range_offset_x"), (double) attack.Range.RangeOffset.X);
+                range.Add(A("range_offset_y"), (double) attack.Range.RangeOffset.Y);
+                range.Add(A("range_offset_z"), (double) attack.Range.RangeOffset.Z);
+                range.Add(A("include_caster"), (long) attack.Range.IncludeCaster);
                 range.Add(A("apply_target"), (long) attack.Range.ApplyTarget);
                 attackDoc.Add(A("range"), range);
 
@@ -110,6 +117,7 @@ public static class SkillProjection {
                     splash.Add(A("fire_count"), (long) effect.FireCount);
                     splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
                     splash.Add(A("delay"), (long) (effect.Splash?.Delay ?? 0));
+                    splash.Add(A("immediate_active"), effect.Splash?.ImmediateActive ?? false);
                     splash.Add(A("use_direction"), effect.Splash?.UseDirection ?? true);
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
@@ -134,6 +142,7 @@ public static class SkillProjection {
                     splash.Add(A("fire_count"), (long) effect.FireCount);
                     splash.Add(A("remove_delay"), (long) (effect.Splash?.RemoveDelay ?? 0));
                     splash.Add(A("delay"), (long) (effect.Splash?.Delay ?? 0));
+                    splash.Add(A("immediate_active"), effect.Splash?.ImmediateActive ?? false);
                     splash.Add(A("use_direction"), effect.Splash?.UseDirection ?? true);
                     effectDoc.Add(A("splash"), splash);
                     effectDoc.Add(A("has_splash"), effect.Splash != null);
