@@ -68,6 +68,8 @@ HashSet<int> probeSkillIds = [];
 bool probeMagicPath = false;
 HashSet<long> probeMagicPathIds = [];
 HashSet<int> probeScriptIds = [];
+bool probeSpawnTag = false;
+int probeSpawnTagMapId = 0;
 HashSet<int> probeNpcIds = [];
 string probeAnimationModel = "";
 HashSet<int> probeQuestIds = [];
@@ -112,6 +114,10 @@ case "--probe-map-entities":
             probeMapEntitiesId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeMapEntitiesValue) ? probeMapEntitiesValue : 0;
             if (probeMapEntities) i++;
             probeMapEntitiesFilter = i + 1 < args.Length && !args[i + 1].StartsWith('-') ? args[++i] : "";
+            break;
+        case "--probe-spawntag":
+            probeSpawnTag = true;
+            probeSpawnTagMapId = i + 1 < args.Length && int.TryParse(args[i + 1], out int probeSpawnTagMapIdValue) ? probeSpawnTagMapIdValue : 0;
             break;
         case "--probe-npc":
             probeNpc = true;
@@ -439,6 +445,11 @@ if (args.Length > 0 && args[0] == "--probe-archive-dump") {
 }
 if (probeScript) {
     ProbeScript(xmlReader, probeScriptIds);
+    return;
+}
+
+if (probeSpawnTag) {
+    ProbeSpawnTag(xmlReader, probeSpawnTagMapId);
     return;
 }
 
@@ -930,6 +941,52 @@ void ProbeTriggerAction(M2dReader xmlReader, string action) {
         }
     }
     Console.WriteLine($"{hits} call(s) of {action}");
+}
+
+// Dumps the mapspawntag table rows for a map plus the tag->npc join the mob
+// spawn projection performs: per region row its tag set, and per tag every
+// hostile npc carrying it (id, level, difficulty, tags), so over-wide pools
+// can be audited against the client's per-map monster list.
+void ProbeSpawnTag(M2dReader xmlReader, int mapId) {
+    var mapMapper = new MapMapper(xmlReader, language);
+    mapMapper.Process();
+    MapMetadata? meta = mapMapper.Results.FirstOrDefault(m => m.Id == mapId);
+    if (meta == null) {
+        Console.WriteLine($"map {mapId} not found");
+        return;
+    }
+
+    var npcMapper = new NpcMapper(xmlReader, language);
+    npcMapper.Process();
+    var npcsByTag = new Dictionary<string, List<int>>();
+    foreach (NpcMetadata npc in NpcMapper.NpcMetadataById.Values) {
+        if (npc.Basic.Friendly != 0 || npc.Id < 20000000) continue;
+        foreach (string tag in npc.Basic.MainTags) {
+            if (!npcsByTag.TryGetValue(tag, out List<int>? ids)) {
+                ids = npcsByTag[tag] = new List<int>();
+            }
+            ids.Add(npc.Id);
+        }
+    }
+
+    Console.WriteLine($"map {mapId} ({meta.Name}) xblock={meta.XBlock}");
+    foreach (MapMetadataSpawn spawn in meta.Spawns) {
+        Console.WriteLine($"  spawn {spawn.Id} pop={spawn.Population} difficulty={spawn.MinDifficulty}..{spawn.MaxDifficulty} tags=[{string.Join(",", spawn.Tags)}]");
+        var pooled = new SortedSet<int>();
+        foreach (string tag in spawn.Tags) {
+            if (!npcsByTag.TryGetValue(tag, out List<int>? ids)) continue;
+            foreach (int npcId in ids) {
+                pooled.Add(npcId);
+                NpcMetadata npc = NpcMapper.NpcMetadataById[npcId];
+                Console.WriteLine($"    tag '{tag}' -> npc {npcId} lvl={npc.Basic.Level} difficulty={npc.Basic.Difficulty} rare={npc.Basic.RareDegree} mainTags=[{string.Join(",", npc.Basic.MainTags)}] subTags=[{string.Join(",", npc.Basic.SubTags)}]");
+            }
+        }
+        var inRange = pooled.Where(id => {
+            NpcMetadata npc = NpcMapper.NpcMetadataById[id];
+            return npc.Basic.Difficulty >= spawn.MinDifficulty && npc.Basic.Difficulty <= spawn.MaxDifficulty;
+        }).ToList();
+        Console.WriteLine($"    pool={pooled.Count} in-difficulty={inRange.Count}: {string.Join(",", inRange)}");
+    }
 }
 
 // Dumps raw talk-script XMLs so npc/quest dialogue flows can be inspected

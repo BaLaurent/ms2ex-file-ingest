@@ -258,39 +258,47 @@ public static class MapProjection {
 
         // regular fields spawn mobs via the mapspawntag table joined with
         // region spawn volumes and npc main tags (dungeons use SpawnPointNPC
-        // entities instead, handled by SplitNpcSpawn above). Several rows can
-        // join the same volume (per-difficulty tag sets), so their pools merge
-        // into one spawn doc per region id
-        var regionMobSpawns = new Dictionary<int, (Ms2RegionSpawn Region, List<long> NpcIds, long Cooldown)>();
+        // entities instead, handled by SplitNpcSpawn above). Each row names a
+        // difficulty band; a mob only joins a row's pool when its difficulty
+        // falls inside the band, which keeps a map's mob list matching what
+        // the client advertises for the map. Several rows can join the same
+        // volume, so their pools merge into one spawn doc per region id — a
+        // mob's merged weight is the sum over the rows that admit it
+        var regionMobSpawns = new Dictionary<int, (Ms2RegionSpawn Region, SortedDictionary<int, long> WeightById, long Population, long Cooldown)>();
 
         foreach (MapMetadataSpawn spawn in map.Spawns) {
             if (npcsByTag == null || spawn.Population <= 0 || spawn.Tags.Length == 0) continue;
             if (!regionSpawns.TryGetValue(spawn.Id, out Ms2RegionSpawn? region)) continue;
 
-            var npcIds = new List<int>();
+            var weightById = new SortedDictionary<int, long>();
             foreach (string tag in spawn.Tags) {
-                if (npcsByTag.TryGetValue(tag, out List<int>? ids)) npcIds.AddRange(ids);
+                if (!npcsByTag.TryGetValue(tag, out List<int>? ids)) continue;
+                foreach (int npcId in ids) {
+                    if (weightById.ContainsKey(npcId)) continue;
+                    if (!NpcMapper.NpcMetadataById.TryGetValue(npcId, out NpcMetadata? npc)) continue;
+                    if (npc.Basic.Difficulty < spawn.MinDifficulty || npc.Basic.Difficulty > spawn.MaxDifficulty) continue;
+                    weightById[npcId] = NpcSpawnWeight(npc);
+                }
             }
-            if (npcIds.Count == 0) continue;
-
-            List<long> instances = new();
-            for (int i = 0; i < spawn.Population; i++) {
-                instances.Add((long) npcIds[i % npcIds.Count]);
-            }
+            if (weightById.Count == 0) continue;
 
             if (regionMobSpawns.TryGetValue(spawn.Id, out var existing)) {
-                existing.NpcIds.AddRange(instances);
+                foreach ((int npcId, long weight) in weightById) {
+                    existing.WeightById[npcId] = existing.WeightById.GetValueOrDefault(npcId) + weight;
+                }
+                regionMobSpawns[spawn.Id] = (existing.Region, existing.WeightById, existing.Population + spawn.Population, existing.Cooldown);
             } else {
-                regionMobSpawns[spawn.Id] = (region, instances, (long) spawn.Cooldown);
+                regionMobSpawns[spawn.Id] = (region, weightById, spawn.Population, (long) spawn.Cooldown);
             }
         }
 
-        foreach ((int spawnId, (Ms2RegionSpawn region, List<long> instances, long cooldown)) in regionMobSpawns) {
+        foreach ((int spawnId, (Ms2RegionSpawn region, SortedDictionary<int, long> weightById, long population, long cooldown)) in regionMobSpawns) {
             var mobDoc = new EtfMap();
             mobDoc.Add(A("spawn_point_id"), (long) spawnId);
-            mobDoc.Add(A("npc_ids"), instances);
+            mobDoc.Add(A("npc_ids"), weightById.Keys.Select(id => (long) id).ToList());
+            mobDoc.Add(A("weights"), weightById.Values.ToList());
             mobDoc.Add(A("regen_check_time"), cooldown);
-            mobDoc.Add(A("population"), (long) instances.Count);
+            mobDoc.Add(A("population"), population);
             mobDoc.Add(A("position"), Vec(region.Position));
             mobDoc.Add(A("rotation"), Vec(region.Rotation));
             mobSpawns.Add(mobDoc);
@@ -324,6 +332,17 @@ public static class MapProjection {
         doc.Add(A("mob_gates"), MobGates(mobGates, meshesById));
 
         return doc;
+    }
+
+    // Relative spawn-roll weight of a mob inside a pool: broader tag sets
+    // dominate, rarity and low difficulty nudge it. Only the ratios between
+    // members of one pool matter — the consumer rolls proportional to weight
+    private static long NpcSpawnWeight(NpcMetadata npc) {
+        long mainWeight = npc.Basic.MainTags.Length == 0 ? 1 : (npc.Basic.MainTags.Length + 1) * 20;
+        long subWeight = npc.Basic.SubTags.Length == 0 ? 1 : npc.Basic.SubTags.Length + 1;
+        long rareWeight = npc.Basic.RareDegree / 100;
+        long difficultyWeight = npc.Basic.Difficulty > 10 ? 1 : 12 - npc.Basic.Difficulty;
+        return mainWeight + subWeight + rareWeight + difficultyWeight;
     }
 
     // A gate hides its meshes when the spawn point's mobs are all dead; the
