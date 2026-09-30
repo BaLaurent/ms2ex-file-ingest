@@ -47,6 +47,7 @@ public static class TableProjection {
             GuildTable guild => Wrap(ProjectGuild(guild)),
             PremiumClubTable premiumClub => Wrap(ProjectPremiumClub(premiumClub)),
             GachaInfoTable gachaInfo => Wrap(ProjectGachaInfo(gachaInfo)),
+            LearningQuestTable learningQuest => Wrap(ProjectLearningQuest(learningQuest)),
             _ => null, // not consumed by ms2ex
         };
     }
@@ -597,6 +598,24 @@ public static class TableProjection {
                 entryDoc.Add(A("item"), item);
             }
 
+            entries.Add(id.ToString(), entryDoc);
+        }
+
+        var table = new EtfMap();
+        table.Add(A("entries"), entries);
+        return table;
+    }
+
+    private static EtfMap ProjectLearningQuest(LearningQuestTable learningQuest) {
+        var entries = new EtfMap();
+        foreach ((int id, LearningQuestTable.Entry entry) in learningQuest.Entries) {
+            var entryDoc = new EtfMap();
+            entryDoc.Add(A("category"), (long) entry.Category);
+            entryDoc.Add(A("required_level"), (long) entry.RequiredLevel);
+            entryDoc.Add(A("quest_id"), (long) entry.QuestId);
+            entryDoc.Add(A("required_map_id"), (long) entry.RequiredMapId);
+            entryDoc.Add(A("go_to_map_id"), (long) entry.GoToMapId);
+            entryDoc.Add(A("go_to_portal_id"), (long) entry.GoToPortalId);
             entries.Add(id.ToString(), entryDoc);
         }
 
