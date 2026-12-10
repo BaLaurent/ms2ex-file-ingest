@@ -49,13 +49,15 @@ public sealed class ServerMeretMarketMapper {
 
     /// <summary>
     /// Catalog entries keyed by stringified id. Legacy entries are kept only
-    /// for items that exist (`knownItemIds`).
+    /// for items that exist (`knownItemIds`); legacy rows marked
+    /// `visible="0"` are skipped unless `includeHiddenLegacy` is set.
     /// </summary>
-    public EtfMap Market(IReadOnlySet<int> knownItemIds) {
-        return Market(Load(serverReader, CatalogFile), Load(serverReader, LegacyCatalogFile), knownItemIds);
+    public EtfMap Market(IReadOnlySet<int> knownItemIds, bool includeHiddenLegacy) {
+        return Market(Load(serverReader, CatalogFile), Load(serverReader, LegacyCatalogFile), knownItemIds, includeHiddenLegacy);
     }
 
-    internal static EtfMap Market(XElement catalog, XElement legacyCatalog, IReadOnlySet<int> knownItemIds) {
+    internal static EtfMap Market(XElement catalog, XElement legacyCatalog, IReadOnlySet<int> knownItemIds,
+                                  bool includeHiddenLegacy = false) {
         var entries = new Dictionary<long, EtfMap>();
         var takenIds = new HashSet<long>();
         var takenItems = new HashSet<long>();
@@ -83,6 +85,10 @@ public sealed class ServerMeretMarketMapper {
             long price = Int(node, "price");
             long salePrice = Or(Int(node, "salePrice"), price);
             List<(int Days, long Price, long SalePrice)> options = price == 0 ? PeriodOptions(node) : [];
+
+            if (!includeHiddenLegacy && Text(node, "visible") == "0") {
+                continue;
+            }
 
             if (price == 0 && options.Count == 0) {
                 continue;

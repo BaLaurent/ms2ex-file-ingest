@@ -76,6 +76,7 @@ HashSet<int> probeNpcIds = [];
 string probeAnimationModel = "";
 HashSet<int> probeQuestIds = [];
 string? dryRunDir = null;
+bool includeHiddenMeret = false;
 
 for (int i = 0; i < args.Length; i++) {
     switch (args[i]) {
@@ -162,6 +163,10 @@ case "--probe-map-entities":
             // quick data-only re-ingest: skip the (first-run hours-long)
             // full navmesh build
             runNavmesh = false;
+            break;
+        case "--include-hidden-meret":
+            // also sell the legacy shop_merat.xml rows marked visible="0"
+            includeHiddenMeret = true;
             break;
         case "--probe-effects":
             probeEffects = true;
@@ -531,7 +536,7 @@ await WriteSet("table", () => {
     HashSet<int> itemIds = itemMapper.Results.Select(item => item.Id).ToHashSet();
     docs.Add(new KeyValuePair<string, byte[]>(
         "server.meretmarket.xml",
-        EtfWriter.Encode(new ServerMeretMarketMapper(serverReader).Market(itemIds))));
+        EtfWriter.Encode(new ServerMeretMarketMapper(serverReader).Market(itemIds, includeHiddenMeret))));
 
     return docs;
 });

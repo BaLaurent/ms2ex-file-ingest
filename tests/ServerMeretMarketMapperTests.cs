@@ -105,6 +105,24 @@ public class ServerMeretMarketMapperTests {
     }
 
     [Fact]
+    public void SkipsHiddenLegacyRowsUnlessAskedTo() {
+        XElement legacy = XElement.Parse("""
+            <ms2>
+              <item sn="2001" id="50100001" category="potion" price="10" visible="0" />
+              <item sn="2002" id="50100002" category="potion" price="10" visible="1" />
+              <item sn="2003" id="50100003" category="potion" price="10" />
+            </ms2>
+            """);
+        HashSet<int> items = [50100001, 50100002, 50100003];
+
+        EtfMap visible = Entries(ServerMeretMarketMapper.Market(NoLegacy, legacy, items));
+        Assert.Equal(["2002", "2003"], visible.Select(pair => (string) pair.Key).Order());
+
+        EtfMap all = Entries(ServerMeretMarketMapper.Market(NoLegacy, legacy, items, includeHiddenLegacy: true));
+        Assert.Equal(["2001", "2002", "2003"], all.Select(pair => (string) pair.Key).Order());
+    }
+
+    [Fact]
     public void RejectsAnUnknownJobCode() {
         Assert.Throws<InvalidDataException>(() => ServerMeretMarketMapper.JobFlags("10,15"));
     }
