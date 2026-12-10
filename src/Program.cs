@@ -76,7 +76,6 @@ HashSet<int> probeNpcIds = [];
 string probeAnimationModel = "";
 HashSet<int> probeQuestIds = [];
 string? dryRunDir = null;
-bool includeHiddenMeret = false;
 
 for (int i = 0; i < args.Length; i++) {
     switch (args[i]) {
@@ -164,10 +163,6 @@ case "--probe-map-entities":
             // full navmesh build
             runNavmesh = false;
             break;
-        case "--include-hidden-meret":
-            // also sell the legacy shop_merat.xml rows marked visible="0"
-            includeHiddenMeret = true;
-            break;
         case "--probe-effects":
             probeEffects = true;
             probeEffectIds = (i + 1 < args.Length ? args[++i] : "")
@@ -209,6 +204,9 @@ language = (Environment.GetEnvironmentVariable("LANGUAGE") ?? "en").ToLowerInvar
 
 string ms2Root = Environment.GetEnvironmentVariable("MS2_DATA_FOLDER")
                  ?? throw new ArgumentException("MS2_DATA_FOLDER environment variable was not set");
+
+// MERET_MARKET_INCLUDE_HIDDEN=1 also sells the legacy shop_merat.xml rows marked visible="0"
+bool includeHiddenMeret = Environment.GetEnvironmentVariable("MERET_MARKET_INCLUDE_HIDDEN")?.ToLowerInvariant() is "1" or "true";
 
 string xmlPath = Path.Combine(ms2Root, "Xml.m2d");
 string serverPath = Path.Combine(ms2Root, "Server.m2d");
