@@ -3,23 +3,24 @@ using System.Xml.Linq;
 using Maple2.File.Ingest.Etf;
 using Maple2.File.IO;
 using Maple2.File.IO.Crypto.Common;
+using Maple2.Tools.Extensions;
 using static Maple2.File.Ingest.Projection.Doc;
 
 namespace Maple2.File.Ingest.Mapper;
 
 /// <summary>
-/// Projects the premium meret market into the `server.meretmarket.xml`
-/// (catalog entries by id) and `meretmarketcategory.xml` (tab layout by
-/// section) documents consumed by Ms2ex.Storage.Tables.MeretMarket.
+/// Projects the premium meret market catalog into the `server.meretmarket.xml`
+/// document (catalog entries by id) consumed by Ms2ex.Storage.Tables.MeretMarket.
+/// Its tab layout (`meretmarketcategory.xml`) is projected by TableProjection
+/// from TableMapper's MeretMarketCategoryTable.
 ///
 /// The catalog comes from Server.m2d table/Server/shop_merat_custom.xml; the
 /// older table/Server/shop_merat.xml fills in the items the custom table does
-/// not list. The layout comes from Xml.m2d table/na/meratmarketcategory.xml.
+/// not list.
 /// </summary>
 public sealed class ServerMeretMarketMapper {
     private const string CatalogFile = "table/server/shop_merat_custom.xml";
     private const string LegacyCatalogFile = "table/server/shop_merat.xml";
-    private const string CategoryFile = "table/na/meratmarketcategory.xml";
 
     // the client only shows the functional (40300) and lifestyle (40600)
     // premium tabs: consumables and packs go to the former, every cosmetic
@@ -31,14 +32,18 @@ public sealed class ServerMeretMarketMapper {
 
     private static readonly int[] Periods = [1, 7, 30];
 
+    // a legacy item sold by period gets one synthetic id per longer period:
+    // LegacyPeriodIdBase + sn * 10 + days % 10 (7 -> 7, 30 -> 0). These ids are
+    // not registered in takenIds: this assumes every catalog id and legacy sn
+    // stays below LegacyPeriodIdBase (current data peaks around 191000).
+    private const long LegacyPeriodIdBase = 1_000_000_000;
+
     // every job may buy a legacy entry
     private const string AllJobs = "1,10,20,30,40,50,60,70,80,90,100,110";
 
-    private readonly M2dReader xmlReader;
     private readonly M2dReader serverReader;
 
-    public ServerMeretMarketMapper(M2dReader xmlReader, M2dReader serverReader) {
-        this.xmlReader = xmlReader;
+    public ServerMeretMarketMapper(M2dReader serverReader) {
         this.serverReader = serverReader;
     }
 
@@ -48,10 +53,6 @@ public sealed class ServerMeretMarketMapper {
     /// </summary>
     public EtfMap Market(IReadOnlySet<int> knownItemIds) {
         return Market(Load(serverReader, CatalogFile), Load(serverReader, LegacyCatalogFile), knownItemIds);
-    }
-
-    public EtfMap Categories() {
-        return Categories(Load(xmlReader, CategoryFile));
     }
 
     internal static EtfMap Market(XElement catalog, XElement legacyCatalog, IReadOnlySet<int> knownItemIds) {
@@ -65,6 +66,10 @@ public sealed class ServerMeretMarketMapper {
             foreach (XElement child in parent.Elements("additionalQuantity")) {
                 bundles.Add(Entry(parent, child, id, []));
                 takenIds.Add(Int(child, "id"));
+            }
+
+            if (entries.ContainsKey(id)) {
+                Console.WriteLine($"meret market: {CatalogFile} lists id {id} more than once; keeping the last".ColorYellow());
             }
 
             entries[id] = Entry(parent, parent, 0, bundles);
@@ -103,7 +108,7 @@ public sealed class ServerMeretMarketMapper {
             // other options
             var bundles = new List<object?>();
             foreach ((int days, long optionPrice, long optionSalePrice) in options.Skip(1)) {
-                long bundleId = 1_000_000_000 + sn * 10 + days % 10;
+                long bundleId = LegacyPeriodIdBase + sn * 10 + days % 10;
                 bundles.Add(LegacyEntry(node, bundleId, sn, days, optionPrice, optionSalePrice, []));
             }
 
@@ -117,39 +122,6 @@ public sealed class ServerMeretMarketMapper {
 
         return new EtfMap {
             { A("table"), new EtfMap { { A("entries"), docs } } },
-        };
-    }
-
-    internal static EtfMap Categories(XElement root) {
-        var sections = new EtfMap();
-        foreach (XElement category in root.Elements("category")) {
-            var tabs = new Dictionary<long, EtfMap>();
-            foreach (XElement tab in category.Elements("tab")) {
-                List<XElement> children = tab.Elements("tab").ToList();
-                tabs[Int(tab, "id")] = Tab(tab, children.Select(child => Int(child, "id")));
-                foreach (XElement child in children) {
-                    tabs[Int(child, "id")] = Tab(child, []);
-                }
-            }
-
-            var tabDocs = new EtfMap();
-            foreach ((long id, EtfMap tab) in tabs) {
-                tabDocs.Add(id.ToString(CultureInfo.InvariantCulture), tab);
-            }
-
-            sections.Add(Int(category, "id").ToString(CultureInfo.InvariantCulture), tabDocs);
-        }
-
-        return new EtfMap {
-            { A("table"), new EtfMap { { A("sections"), sections } } },
-        };
-    }
-
-    private static EtfMap Tab(XElement node, IEnumerable<long> subTabIds) {
-        return new EtfMap {
-            { A("sort_gender"), Bool(node, "sortGender") },
-            { A("sort_job"), Bool(node, "sortJob") },
-            { A("sub_tab_ids"), subTabIds.Select(id => (object?) id).ToList() },
         };
     }
 

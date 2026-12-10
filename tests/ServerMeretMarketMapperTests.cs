@@ -105,35 +105,6 @@ public class ServerMeretMarketMapperTests {
     }
 
     [Fact]
-    public void ProjectsTheTabLayoutBySection() {
-        XElement root = XElement.Parse("""
-            <ms2>
-              <category id="110000">
-                <tab id="40300" sortGender="1">
-                  <tab id="40301" sortJob="true" />
-                  <tab id="40302" />
-                </tab>
-                <tab id="40600" />
-              </category>
-            </ms2>
-            """);
-
-        EtfMap doc = ServerMeretMarketMapper.Categories(root);
-        EtfMap tabs = Sub(Sub(Sub(doc, "table"), "sections"), "110000");
-
-        Assert.Equal(["40300", "40301", "40302", "40600"], tabs.Select(pair => (string) pair.Key).Order());
-
-        EtfMap parent = Sub(tabs, "40300");
-        Assert.Equal(true, Entry(parent, "sort_gender"));
-        Assert.Equal(false, Entry(parent, "sort_job"));
-        Assert.Equal([40301L, 40302L], ((List<object?>) Entry(parent, "sub_tab_ids")!).Cast<long>());
-
-        EtfMap child = Sub(tabs, "40301");
-        Assert.Equal(true, Entry(child, "sort_job"));
-        Assert.Empty((List<object?>) Entry(child, "sub_tab_ids")!);
-    }
-
-    [Fact]
     public void RejectsAnUnknownJobCode() {
         Assert.Throws<InvalidDataException>(() => ServerMeretMarketMapper.JobFlags("10,15"));
     }

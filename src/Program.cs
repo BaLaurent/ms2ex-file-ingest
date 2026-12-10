@@ -529,13 +529,9 @@ await WriteSet("table", () => {
         EtfWriter.Encode(FishProjection.Project(new ServerFishMapper(serverReader).Fish()))));
 
     HashSet<int> itemIds = itemMapper.Results.Select(item => item.Id).ToHashSet();
-    var meretMarketMapper = new ServerMeretMarketMapper(xmlReader, serverReader);
     docs.Add(new KeyValuePair<string, byte[]>(
         "server.meretmarket.xml",
-        EtfWriter.Encode(meretMarketMapper.Market(itemIds))));
-    docs.Add(new KeyValuePair<string, byte[]>(
-        "meretmarketcategory.xml",
-        EtfWriter.Encode(meretMarketMapper.Categories())));
+        EtfWriter.Encode(new ServerMeretMarketMapper(serverReader).Market(itemIds))));
 
     return docs;
 });
